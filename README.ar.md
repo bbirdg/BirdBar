@@ -2,11 +2,31 @@
 
 <p align="center"><img src="docs/images/arabic.jpg" width="100%" alt="BirdBar بالعربي: الإعدادات السريعة واللوحة الرئيسية وقائمة ابدأ فوق الشريط"></p>
 <h1 align="center">BirdBar</h1>
-<p align="center">شريط زجاجي عائم لويندوز 11، بدل شريط المهام. بالعربي والإنجليزي والبولندي.</p>
-<p align="center"><b><a href="https://github.com/bbirdg/BirdBar/releases/latest">تحميل BirdBar</a></b> · <a href="https://github.com/fursonek/smooth">Smooth، المشروع الأصلي</a> · <a href="README.md">English</a></p>
+<p align="center" dir="rtl">شريط زجاجي عائم لويندوز 11، بدل شريط المهام.<br>مجاني، مفتوح المصدر، بدون حساب وبدون تتبّع.</p>
+<p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-ar.png" height="76" alt="حمّل BirdBar مجاناً لويندوز 11"></a></p>
+<p align="center" dir="rtl"><b>من الموبايل؟</b> افتح هذا الرابط من الكمبيوتر: <b>bbgam.es/WinBar</b></p>
 
-BirdBar نسخة محسّنة من مشروع **[Smooth](https://github.com/fursonek/smooth)** لصاحبه fursonek والمساهمين معه. الفكرة والزجاج والحركة وأغلب
-الكود لهم. أنا عدّلت ما كان يضايقني وأضفت اللغة العربية. البرنامج مجاني ومفتوح المصدر، بدون حساب وبدون تتبّع.
+<h2 dir="rtl">التثبيت في دقيقة</h2>
+
+<p align="center"><img src="docs/images/install-ar.png" width="100%" alt="1 حمّل الملف وافتحه. 2 اضغط More info ثم Run anyway. 3 جاهز."></p>
+
+<ol dir="rtl">
+<li>اضغط <b>حمّل BirdBar</b> فوق، ثم افتح الملف. لا يحتاج صلاحيات المسؤول.</li>
+<li>إذا ظهرت رسالة <b>Windows protected your PC</b>، اضغط <b>More info</b> ثم <b>Run anyway</b>. تظهر لأن الملف غير موقّع بشهادة مدفوعة.</li>
+<li>اختر لغة التثبيت، ثم <b>Install</b>. الشريط الجديد يأخذ مكان شريط المهام.</li>
+</ol>
+
+<table dir="rtl">
+<tr><td><b>لتغيير اللغة إلى العربية</b></td><td dir="ltr" align="right">Settings → General → Language → العربية</td></tr>
+<tr><td><b>لإغلاقه</b></td><td>زر الماوس الأيمن على الشريط، ثم <b>Quit</b>. يعود شريط ويندوز فوراً</td></tr>
+<tr><td><b>لحذفه</b></td><td dir="ltr" align="right">Settings → Apps → Installed apps → BirdBar</td></tr>
+</table>
+
+<h2 dir="rtl">وماذا عن Smooth؟</h2>
+
+<p dir="rtl">الفكرة والزجاج والحركة وأغلب الكود من مشروع <b><a href="https://github.com/fursonek/smooth">Smooth</a></b> لصاحبه fursonek والمساهمين معه، وهو البرنامج الذي في الفيديو. عندما جرّبته حذفه Windows Defender من جهازي، فعملت نسختي منه: عدّلت ما كان يضايقني، وأضفت اللغة العربية.</p>
+
+<p align="center"><a href="https://github.com/fursonek/smooth"><b>صفحة Smooth، المشروع الأصلي</b></a> · <a href="README.md">English</a></p>
 
 ## ما الجديد عن Smooth؟
 
@@ -23,14 +43,7 @@ BirdBar نسخة محسّنة من مشروع **[Smooth](https://github.com/furs
 
 ![البحث والحافظة والإعدادات وصوت كل برنامج والطقس](docs/images/more.jpg)
 
-## التثبيت
-
-1. حمّل ملف **BirdBar-Setup** من [آخر إصدار](https://github.com/bbirdg/BirdBar/releases/latest) وافتحه. لا يحتاج صلاحيات المسؤول.
-2. قد يعرض ويندوز رسالة *Windows protected your PC* لأن الملف غير موقّع. اختر *More info* ثم *Run anyway*. وإذا لم ترغب بذلك، يمكنك
-   [بناء البرنامج بنفسك](README.md#build).
-3. لإزالته: *Settings ← Apps ← Installed apps ← BirdBar*، ويعود شريط ويندوز كما كان.
-
-لتغيير اللغة: *Settings ← General ← Language ← العربية*. وإذا كان ويندوز عندك بالعربي، يبدأ البرنامج بالعربي تلقائياً.
+## هل هو آمن؟
 
 كل ملفات الإصدار يبنيها GitHub من الكود الموجود هنا، وتجد بصمة كل ملف في `SHA256SUMS.txt`. إذا حذّرك برنامج الحماية، قارن البصمة أولاً، ثم افتح
 Issue واكتب الاسم الذي ظهر لك.

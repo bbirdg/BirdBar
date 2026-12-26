@@ -41,6 +41,7 @@ jobs:
       - name: Sums
         run: |
           cp target/release/birdbar.exe target/setup/
+          cp target/setup/BirdBar-Setup-*.exe target/setup/BirdBar-Setup.exe    # the same file under a name that never changes: the download button of the README
           cd target/setup && sha256sum *.exe | tee SHA256SUMS.txt
       # Proof that the files were built here, from this code. GitHub keeps it for public repositories.
       - uses: actions/attest-build-provenance@v3

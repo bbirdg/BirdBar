@@ -1,10 +1,26 @@
 <p align="center"><img src="docs/images/dark.jpg" width="100%" alt="BirdBar: quick settings, the home panel and Start above the bar"></p>
 <h1 align="center">BirdBar</h1>
-<p align="center">A floating glass bar for Windows 11, in place of the taskbar. In English, Arabic and Polish.</p>
-<p align="center"><b><a href="https://github.com/bbirdg/BirdBar/releases/latest">Download BirdBar</a></b> · <a href="https://github.com/fursonek/smooth">Smooth, the original</a> · <a href="README.ar.md">اقرأها بالعربي</a></p>
+<p align="center">A floating glass bar for Windows 11, in place of the taskbar.<br>Free and open source. No account, no tracking. In English, Arabic and Polish.</p>
+<p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11, free"></a></p>
+<p align="center"><a href="README.ar.md"><b>اقرأها بالعربي</b></a> · <a href="https://github.com/fursonek/smooth">Smooth, the original</a></p>
+
+## Install in a minute
+
+<p align="center"><img src="docs/images/install-en.png" width="100%" alt="1 download it and open it, 2 More info, then Run anyway, 3 done"></p>
+
+1. Press **Download BirdBar** above and open the file. No administrator rights are needed.
+2. If *Windows protected your PC* appears, press **More info**, then **Run anyway**. It appears because the file has no paid signature. If you would
+   rather not, that is fine; you can also [build it yourself](#build).
+3. Pick the language of the setup, then **Install**. The new bar takes the place of the taskbar.
+
+| | |
+|---|---|
+| **Another language** | *Settings → General → Language* |
+| **Quit it** | right click on the bar, then *Quit*: the Windows taskbar is back at once |
+| **Remove it** | *Settings → Apps → Installed apps → BirdBar* |
 
 BirdBar is an enhanced version of **[Smooth](https://github.com/fursonek/smooth)** by fursonek and its contributors. The idea, the glass, the movement and most
-of the code are theirs. This version changes what got in the way for me and adds Arabic. It is free, open source and has no account and no tracking.
+of the code are theirs. This version changes what got in the way for me and adds Arabic.
 
 ## What is different from Smooth
 
@@ -28,12 +44,7 @@ of the code are theirs. This version changes what got in the way for me and adds
 ![Arabic](docs/images/arabic.jpg)
 *Arabic, from right to left.*
 
-## Install
-
-1. Download **BirdBar-Setup** from the [newest release](https://github.com/bbirdg/BirdBar/releases/latest) and open it. No administrator rights are needed.
-2. Windows may say *Windows protected your PC*, because the file is not signed: *More info*, then *Run anyway*. If you would rather not, that is fine;
-   you can also [build it yourself](#build).
-3. To remove it: *Settings → Apps → Installed apps → BirdBar*. The Windows taskbar comes back.
+## Is it safe?
 
 `birdbar.exe` in the release is the program alone, without a setup.
 
