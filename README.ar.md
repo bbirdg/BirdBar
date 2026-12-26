@@ -26,6 +26,8 @@
 
 <p dir="rtl">الفكرة والزجاج والحركة وأغلب الكود من مشروع <b><a href="https://github.com/fursonek/smooth">Smooth</a></b> لصاحبه fursonek والمساهمين معه، وهو البرنامج الذي في الفيديو. عندما جرّبته حذفه Windows Defender من جهازي، فعملت نسختي منه: عدّلت ما كان يضايقني، وأضفت اللغة العربية.</p>
 
+<p dir="rtl"><b>لماذا حذفه Defender؟</b> على الأغلب إنذار خاطئ. الاسم الذي أعطاه (Wacatac.B!ml) تخمين آلي وليس فيروساً معروفاً: برنامج جديد، غير موقّع، يعمل مع بداية ويندوز ويستمع لزر ويندوز، وهذا ما <a href="https://github.com/fursonek/smooth/issues/71">يقوله صاحبه أيضاً</a>. جرّبت BirdBar مع Defender في 26 ديسمبر 2026 ولم يعترض عليه.</p>
+
 <p align="center"><a href="https://github.com/fursonek/smooth"><b>صفحة Smooth، المشروع الأصلي</b></a> · <a href="README.md">English</a></p>
 
 ## ما الجديد عن Smooth؟
