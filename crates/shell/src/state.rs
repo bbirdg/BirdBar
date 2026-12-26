@@ -352,6 +352,8 @@ pub struct State {
     pub wifi_ask: Option<String>,
     pub switch: Vec<isize>,
     pub monitor: isize,
+    /// How many screens there are, with a bar or without.
+    pub monitors: usize,
     /// The main one of the screens with a bar.
     pub main: isize,
     /// The screen on which Start is open.
@@ -432,6 +434,7 @@ impl State {
             switch: vec![],
             monitor: 0,
             main: 0,
+            monitors: 1,
             start_on: None,
             autostart: false,
         }

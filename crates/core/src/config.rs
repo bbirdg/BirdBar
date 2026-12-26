@@ -18,7 +18,7 @@ macro_rules! choice {
 choice!(Edge { Bottom, Top });
 choice!(
     /// Which screens have a bar. With `Others` the main one keeps the taskbar of Windows, and Windows keeps the keys.
-    Screens { Others, All, Main }
+    Screens { All, Others, Main }
 );
 choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
@@ -287,11 +287,11 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Memory, Cpu, Status, Pill, Apps],
-            screens: Screens::Others,
+            screens: Screens::All,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             hide: Hide::Never,
-            reserve_space: false,
+            reserve_space: true,
             dim: true,
             icon_size: 26.0,
             magnify: true,

@@ -1,7 +1,24 @@
-# Changes in Smooth, up to the version this was made from
+# Changes
 
-What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+What is under a version here becomes the text of its release.
+
+## BirdBar 1.0.0
+
+The first version of BirdBar, made from Smooth 0.5.0.
+
+- **Arabic**, with panels from right to left. Arabic song titles scroll the right way.
+- **The language of the keyboard** on the bar, and unread numbers on the icons of apps.
+- **Other screens only**, if you like: the main one then keeps the Windows taskbar.
+- **No empty strip**, if you like: what lies over your window turns faint and lets clicks through. A double click there brings the bar back.
+- **One look**: text sizes, corners, words and times follow the same rules everywhere, and small text has enough contrast. The typeface is part of the
+  program.
+- Clearing the clipboard list asks first.
+- No second Start menu when a game keeps other programs from pressing keys.
+- Explorer no longer trips over the bar when it restarts.
+- A setup that adds BirdBar to Start and to the installed apps, and removes it cleanly.
+- Taken out: the updater inside the program, AI limits and agents, GitHub activity, and reading login codes from notifications.
+
+# Changes in Smooth, up to the version this was made from
 
 ## 0.5.0
 

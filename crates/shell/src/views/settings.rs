@@ -206,7 +206,7 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
             accent(l);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, tr("Like Windows"));
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -219,11 +219,14 @@ fn rows(l: &mut List, p: Page) {
         Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
-            l.pick(tr("Screens"), "", picks!(cfg.bar.screens, bar.screens; tr("Other screens") => Screens::Others, tr("Every screen") => Screens::All, tr("Main screen") => Screens::Main));
+            // With a single screen there is nothing to choose.
+            if st.monitors > 1 {
+                l.pick(tr("Screens"), "", picks!(cfg.bar.screens, bar.screens; tr("Every screen") => Screens::All, tr("Other screens") => Screens::Others, tr("Main screen") => Screens::Main));
+            }
             if cfg.bar.screens == Screens::Others {
                 l.note(tr("The main screen keeps the Windows taskbar, and Windows keeps its keys."));
             }
-            if cfg.bar.screens != Screens::Main {
+            if cfg.bar.screens != Screens::Main && st.monitors > 1 {
                 l.pick(
                     tr("Open apps"),
                     tr("On the bar of each screen"),
@@ -392,6 +395,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(smooth_core::APP);
             l.row(&format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")), tr("Made from Smooth 0.5.0 by fursonek and contributors"), 0.0);
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
+            l.button(tr("Newest version"), tr("Opens the page in your browser"), tr("Open"), Act::Url(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest").into()));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }

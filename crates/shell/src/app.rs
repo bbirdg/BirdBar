@@ -229,7 +229,7 @@ impl App {
         let host = win::host()?;
         let (link, rx) = Link::new(host);
         let gfx = Gfx::new()?;
-        gfx.shared.set_family(&cfg.look.font);
+        crate::typeface::choose(&gfx, &cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
@@ -777,7 +777,13 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
-            Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Call(Call::Show) => {
+                if self.screens.is_empty() {
+                    // The other screens are gone. Whoever starts the program now wants to see it.
+                    self.set(|c| c.bar.screens = Screens::All);
+                }
+                self.open(What::Settings(Page::General), None, None)
+            }
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -1140,6 +1146,7 @@ impl App {
     }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
+        self.st.monitors = util::monitors().len();
         for m in self.monitors() {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
         }
@@ -1813,7 +1820,7 @@ impl App {
         self.after(Tick::Save, 400);
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
-                self.gfx.shared.set_family(&now.look.font);
+                crate::typeface::choose(&self.gfx, &now.look.font);
             }
             self.look();
             if was.look.glass != now.look.glass {

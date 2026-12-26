@@ -1,36 +1,71 @@
-# BirdBar
+<p align="center"><img src="docs/images/dark.jpg" width="100%" alt="BirdBar: quick settings, the home panel and Start above the bar"></p>
+<h1 align="center">BirdBar</h1>
+<p align="center">A floating glass bar for Windows 11, in place of the taskbar. In English, Arabic and Polish.</p>
 
-A private version of [Smooth](https://github.com/fursonek/smooth) 0.5.0 for one PC: a floating glass bar for Windows 11, written in Rust.
-Not published. Made by fursonek and contributors, changed here; GPL 3.0, see [LICENSE](LICENSE).
+BirdBar is an enhanced version of **[Smooth](https://github.com/fursonek/smooth)** by fursonek and its contributors. The idea, the glass, the movement and most
+of the code are theirs. This version changes what got in the way for us and adds Arabic. It is free, open source and has no account and no tracking.
 
 ## What is different from Smooth
 
-- The bar can live on the other screens only; the main one keeps the Windows taskbar and its keys. This is the default.
-- No space is kept under the bar by default, so windows reach the bottom of the screen.
-- Shows the language of the keyboard and changes it (Smooth pull request 265), app badges (319), and does not trip Explorer when it restarts (221).
-- Gone: the updater, the installer, AI limits and agents, GitHub activity, login codes from notifications.
-- Arabic, with panels laid out from right to left (players keep their direction). English and Polish as before.
-- What lies over the window in use turns faint and lets clicks through; a double click there brings it back for a moment. The rest of
-  the bar stays as it is.
-- BlackBird mark, font and colour. The logo stays upright; its wing shows the brand's colour while Start is open.
-- Only the pill has the shape of a pill; numbers without rings; no greeting. Clearing the clipboard asks first.
+| | |
+|---|---|
+| **Arabic** | the whole interface, with panels laid out from right to left |
+| **Keyboard language** | shown on the bar, one click changes it |
+| **More than one screen** | the bar can live on the other screens only; the main one keeps the Windows taskbar and its keys |
+| **No empty strip** | with *Keep space for the bar* switched off, windows reach the edge. What lies over your window turns faint and lets clicks through; a double click there brings the bar back |
+| **Windows key and games** | no second Start menu when a game keeps other programs from pressing keys |
+| **App badges** | unread numbers of Discord and others on their icons |
+| **A calmer look** | one scale for text, corners and words; text that meets WCAG AA contrast; the typeface comes with the program |
+| **Taken out** | the updater inside the program, AI limits, GitHub activity, reading login codes from notifications |
 
-## Use
+![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.jpg)
+*Search, everything you copied, settings, the volume mixer and the weather.*
 
-```
-birdbar.exe              start, or open the settings of the running copy
-birdbar.exe --try        beside the Windows taskbar: nothing hidden, no keys taken
-birdbar.exe --quit       end it; the Windows taskbars come back
-birdbar.exe --restore    bring the Windows taskbars back
-```
+![Light](docs/images/light.jpg)
+*Light, or whatever Windows uses.*
 
-Settings and data: `%LOCALAPPDATA%\BirdBar`. Installed in `E:\NVMEProgramFiles\BirdBar`.
+![Arabic](docs/images/arabic.jpg)
+*Arabic, from right to left.*
+
+## Install
+
+1. Download **BirdBar-Setup** from the [newest release](https://github.com/bbirdg/BirdBar/releases/latest) and open it. No administrator rights are needed.
+2. Windows may say *Windows protected your PC*, because the file is not signed: *More info*, then *Run anyway*. If you would rather not, that is fine;
+   you can also [build it yourself](#build).
+3. To remove it: *Settings → Apps → Installed apps → BirdBar*. The Windows taskbar comes back.
+
+`birdbar.exe` in the release is the program alone, without a setup.
+
+Every file of a release is built by GitHub from the code you see here, and `SHA256SUMS.txt` has its sum. If your antivirus reports it, compare the sum
+first, then please open an issue with the name it gives.
+
+> **Never paste a command from a comment into PowerShell to "fix" BirdBar or Smooth.** Such comments have been posted under Smooth, and they are malware.
+> A fix only ever comes as a release on this page.
+
+## Good to know
+
+- Needs Windows 11 on x64. It has been used on a few computers only, so expect rough edges.
+- Quit it with a right click on the bar. After a crash a small helper brings the Windows taskbar back. If all else fails: `birdbar.exe --restore`.
+- `birdbar.exe --try` shows it beside the Windows taskbar without changing anything.
+- Virtual desktops and Win+Tab stay with Windows. While a program that runs as administrator is in front, Windows keeps its keys to itself.
+- Settings, notes and the clipboard list stay in `%LOCALAPPDATA%\BirdBar` on your computer. Only the weather and calendars go online, once you add them.
 
 ## Build
 
+[Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed; [Inno Setup 6](https://jrsoftware.org/isinfo.php) makes the setup.
+
 ```
 cargo test --workspace
-cargo build --release -p smooth-shell      ->  target\release\birdbar.exe
+cargo build --release -p smooth-shell      target\release\birdbar.exe
+ISCC installer\birdbar.iss                 target\setup\BirdBar-Setup-….exe
 ```
 
-How it works: [docs/DESIGN.md](docs/DESIGN.md). `upstream` is the original repository, for reading only; pushing to it is switched off.
+How it works and why: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Licence
+
+The program is free software under the [GNU GPL, version 3](LICENSE), like Smooth. The crates `motion`, `shapes` and `compose` can be used under MIT or
+Apache 2.0, too. BlackBird Sans and BlackBird Display are under the [SIL Open Font License](crates/shell/res/fonts), made from Montserrat and Alexandria.
+The BlackBird name and logo are not part of these licences: please use your own if you publish a changed version.
+
+Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Not affiliated with Microsoft, nor with the makers of Smooth.

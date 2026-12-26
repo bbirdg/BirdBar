@@ -409,3 +409,5 @@ Clear everything? What is pinned stays. = مسح الكل؟ تبقى العنا�
 m = د
 s = ث
 d = ي
+Newest version = أحدث إصدار
+Opens the page in your browser = يفتح الصفحة في متصفحك

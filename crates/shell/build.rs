@@ -6,6 +6,7 @@ fn main() {
         .set_manifest_file("res/birdbar.manifest")
         .set("ProductName", "BirdBar")
         .set("FileDescription", "BirdBar")
+        .set("CompanyName", "BlackBird")
         .set("LegalCopyright", "Based on Smooth by fursonek and contributors, GPL-3.0");
     if let Err(e) = r.compile() {
         // The program works without it, for those who build without the resource compiler.

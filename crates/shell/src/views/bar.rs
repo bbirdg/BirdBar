@@ -441,7 +441,7 @@ fn pill(f: &mut Flow, st: &State) {
     match st.pill() {
         Pill::Idle => {
             f.gap(18.0);
-            f.add(26.0, |ui, r| bird(ui.p, c.text, r.center(26.0, 26.0)));
+            f.icon(g::HOME, 16.0, c.dim);
             f.gap(18.0);
         }
         Pill::Media => {

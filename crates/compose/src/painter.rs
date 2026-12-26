@@ -63,6 +63,8 @@ pub struct Shared {
     /// Figures of equal width, so clocks and percentages do not wobble.
     tabular: IDWriteTypography,
     widths: RefCell<Widths>,
+    /// Typefaces the program brings along, and who reads them from memory for DirectWrite.
+    own: RefCell<Option<(IDWriteFontCollection, IDWriteInMemoryFontFileLoader)>>,
 }
 
 /// Typefaces for text and for large figures and titles.
@@ -108,11 +110,30 @@ impl Shared {
                 dwrite,
                 tabular,
                 widths: Default::default(),
+                own: RefCell::new(None),
                 formats: Default::default(),
                 family: RefCell::new(Family::system()),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
             })
         }
+    }
+    /// Font files that are part of the program. They go before installed ones of the same name.
+    pub fn bring(&self, files: &[&'static [u8]]) -> Result<()> {
+        unsafe {
+            let make: IDWriteFactory5 = self.dwrite.cast()?;
+            let loader = make.CreateInMemoryFontFileLoader()?;
+            make.RegisterFontFileLoader(&loader)?;
+            let set = make.CreateFontSetBuilder()?;
+            for f in files {
+                set.AddFontFile(&loader.CreateInMemoryFontFileReference(&make, f.as_ptr() as _, f.len() as u32, None)?)?;
+            }
+            let all: IDWriteFontCollection = make.CreateFontCollectionFromFontSet(&set.CreateFontSet()?)?.cast()?;
+            *self.own.borrow_mut() = Some((all, loader));
+        }
+        Ok(())
+    }
+    fn brought(&self, name: &HSTRING) -> Option<IDWriteFontCollection> {
+        self.own.borrow().as_ref().map(|o| o.0.clone()).filter(|c| holds(c, name))
     }
     /// Empty name: the system's own typeface.
     pub fn set_family(&self, name: &str) {
@@ -126,11 +147,9 @@ impl Shared {
         self.widths.borrow_mut().clear();
     }
     pub fn has_family(&self, name: &str) -> bool {
-        unsafe {
-            let mut c = None;
-            let (mut i, mut ok) = (0, BOOL(0));
-            self.dwrite.GetSystemFontCollection(&mut c, false).is_ok() && c.is_some_and(|c: IDWriteFontCollection| c.FindFamilyName(&HSTRING::from(name), &mut i, &mut ok).is_ok()) && ok.as_bool()
-        }
+        let name = HSTRING::from(name);
+        let mut c = None;
+        self.brought(&name).is_some() || unsafe { self.dwrite.GetSystemFontCollection(&mut c, false) }.is_ok() && c.is_some_and(|c| holds(&c, &name))
     }
     fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, from: Letters, left: bool) -> Result<IDWriteTextFormat> {
         let key = ((size * 100.0) as u32, weight, align, wrap, from, left);
@@ -151,7 +170,7 @@ impl Shared {
                     (&icons, weight)
                 }
             };
-            let f = self.dwrite.CreateTextFormat(name, None, DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
+            let f = self.dwrite.CreateTextFormat(name, self.brought(name).as_ref(), DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
             // `align` is a side of the screen; Windows counts from where the text begins.
             f.SetTextAlignment(match (align, left) {
                 (Align::Center, _) => DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -227,6 +246,11 @@ impl Shared {
                 .count()
         }
     }
+}
+
+fn holds(c: &IDWriteFontCollection, name: &HSTRING) -> bool {
+    let (mut i, mut ok) = (0, BOOL(0));
+    unsafe { c.FindFamilyName(name, &mut i, &mut ok) }.is_ok() && ok.as_bool()
 }
 
 /// Whether a text runs from right to left: its first letter that has a direction decides.

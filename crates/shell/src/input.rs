@@ -987,6 +987,7 @@ impl App {
             // Windows changes it a moment after the keys.
             Key::Released => self.later(Tick::Keyboard, 120),
             Key::Clips => toggle(self, What::Clips),
+            Key::Theirs(k, shift) => windows_shortcut(k, shift),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Tray => {
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
@@ -1199,6 +1200,21 @@ fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
         }
         None => true,
     }
+}
+
+/// The shortcuts of Windows people use most, for when it does not get to see its key. See `On::deaf` in `platform/keys.rs`.
+fn windows_shortcut(k: u16, shift: bool) {
+    let target = match VIRTUAL_KEY(k) {
+        VK_L => return util::session::lock(),
+        VK_E => "explorer.exe",
+        VK_I => "ms-settings:",
+        VK_S if shift => "ms-screenclip:",
+        VK_D | VK_M => "shell:::{3080F90D-D7AD-11D9-BD95-0000947B0257}",
+        VK_R => "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}",
+        VK_TAB => "shell:::{3080F90E-D7AD-11D9-BD95-0000947B0257}",
+        _ => return,
+    };
+    util::open(target);
 }
 
 #[cfg(test)]

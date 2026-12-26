@@ -16,6 +16,7 @@ mod search;
 mod state;
 mod surface;
 mod take;
+mod typeface;
 mod ui;
 mod uia;
 mod views;

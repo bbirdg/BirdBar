@@ -1,0 +1,50 @@
+# A tag like v1.0.0 builds the program and its setup from exactly that code, and puts them into a draft release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, the program and the changelog agree
+        run: |
+          v="${TAG#v}"
+          grep -qx "version = \"$v\"" Cargo.toml
+          awk -v v="$v" '/^## /{on = ($2 == "BirdBar" && $3 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p smooth-shell
+      - name: It says what it should
+        run: test "$(target/release/birdbar.exe --version | tr -d '\r')" = "BirdBar ${TAG#v}"
+      - name: Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc installer\birdbar.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Sums
+        run: |
+          cp target/release/birdbar.exe target/setup/
+          cd target/setup && sha256sum *.exe | tee SHA256SUMS.txt
+      # Proof that the files were built here, from this code. GitHub keeps it for public repositories.
+      - uses: actions/attest-build-provenance@v3
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: target/setup/*.exe
+      - run: gh release create "$TAG" target/setup/* --draft --verify-tag --title "BirdBar ${TAG#v}" --notes-file notes.md

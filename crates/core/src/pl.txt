@@ -409,3 +409,5 @@ Clear everything? What is pinned stays. = Wyczyścić wszystko? Przypięte zosta
 m = m
 s = s
 d = d
+Newest version = Najnowsza wersja
+Opens the page in your browser = Otwiera stronę w przeglądarce

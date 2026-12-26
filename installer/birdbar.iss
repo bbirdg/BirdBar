@@ -1,0 +1,120 @@
+﻿; The setup of BirdBar, made with Inno Setup 6. Build the program first, then: ISCC installer\birdbar.iss
+; For the current user only, so no administrator rights are needed.
+#ifndef Exe
+  #define Exe "..\target\release\birdbar.exe"
+#endif
+#define Version GetVersionNumbersString(Exe)
+#define Short Copy(Version, 1, RPos(".", Version) - 1)
+
+[Setup]
+AppId={{6B0E6E0B-6C0C-4B7C-9A53-4D1B0B1DBA12}
+AppName=BirdBar
+AppVersion={#Short}
+AppPublisher=BlackBird
+AppPublisherURL=https://github.com/bbirdg/BirdBar
+AppSupportURL=https://github.com/bbirdg/BirdBar/issues
+VersionInfoVersion={#Version}
+DefaultDirName={autopf}\BirdBar
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.22000
+OutputDir=..\target\setup
+OutputBaseFilename=BirdBar-Setup-{#Short}
+SetupIconFile=..\crates\shell\res\birdbar.ico
+UninstallDisplayIcon={app}\birdbar.exe
+UninstallDisplayName=BirdBar
+WizardStyle=modern dynamic
+Compression=lzma2
+SolidCompression=yes
+CloseApplications=no
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
+Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+
+[CustomMessages]
+en.Busy=BirdBar is still running. Close it (right-click the bar, Quit) and try again.
+ar.Busy=ما زال BirdBar يعمل. أغلقه (انقر بالزر الأيمن على الشريط ثم إنهاء) وحاول من جديد.
+pl.Busy=BirdBar nadal działa. Zamknij go (prawy przycisk na pasku, Zakończ) i spróbuj ponownie.
+en.DropData=Delete your BirdBar settings, notes and clipboard list too?
+ar.DropData=هل تريد أيضًا حذف إعدادات BirdBar وملاحظاتك وقائمة الحافظة؟
+pl.DropData=Usunąć też ustawienia BirdBar, notatki i listę schowka?
+
+[Files]
+Source: "{#Exe}"; DestDir: "{app}"; DestName: "birdbar.exe"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\crates\shell\res\fonts\OFL-*.txt"; DestDir: "{app}\fonts"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\BirdBar"; Filename: "{app}\birdbar.exe"; WorkingDir: "{app}"
+
+[Run]
+Filename: "{app}\birdbar.exe"; Description: "{cm:LaunchProgram,BirdBar}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ A program that runs cannot be opened for writing. }
+function Free(const Name: String): Boolean;
+var
+  F: TFileStream;
+begin
+  try
+    F := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+    F.Free;
+    Result := True;
+  except
+    Result := False;
+  end;
+end;
+
+{ Ask the running copy to leave. It gives the Windows taskbar back first, and so does its helper; both have the file open until then. }
+function Closed(): Boolean;
+var
+  Exe: String;
+  Code, I: Integer;
+begin
+  Exe := ExpandConstant('{app}\birdbar.exe');
+  Result := True;
+  if not FileExists(Exe) then
+    Exit;
+  { Not waiting for it: a damaged copy may never end. }
+  Exec(Exe, '--quit', '', SW_HIDE, ewNoWait, Code);
+  Sleep(300);
+  for I := 1 to 150 do
+  begin
+    Result := Free(Exe);
+    if Result then
+      Exit;
+    Sleep(200);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  if Closed() then
+    Result := ''
+  else
+    Result := CustomMessage('Busy');
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := Closed();
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('Busy'), mbError, MB_OK, IDOK);
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if Step <> usPostUninstall then
+    Exit;
+  { Set by the program when "Start with Windows" is on. }
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'BirdBar');
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'BirdBar');
+  if DirExists(ExpandConstant('{localappdata}\BirdBar')) then
+    if SuppressibleMsgBox(CustomMessage('DropData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+      DelTree(ExpandConstant('{localappdata}\BirdBar'), True, True, True);
+end;

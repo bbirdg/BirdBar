@@ -1,6 +1,6 @@
 # How BirdBar works
 
-BirdBar is a private version of [Smooth](https://github.com/fursonek/smooth) 0.5.0. This text comes from there and says "Smooth" for both; the crates
+BirdBar is an enhanced version of [Smooth](https://github.com/fursonek/smooth) 0.5.0. This text comes from there and says "Smooth" for both; the crates
 keep their `smooth-` names so that changes from there still fit.
 
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
@@ -99,6 +99,9 @@ Icons are taken straight from the files they are in. The usual way, `IShellItemI
 the painter turns that into the cut BlackBird wants there (500, 600, 700, and BlackBird Display once in a view). A test in `shapes/color.rs` holds
 every colour that is written with to 4.5 to 1 on the glass and on cards. Time is written by `date::span` and `date::rough` only.
 
+The typeface is part of the program (`shell/typeface.rs`): the small cuts with Latin, Cyrillic and Arabic. DirectWrite reads them from memory, and letters
+they do not have come from Windows.
+
 ### From right to left
 
 Views are written from left to right. For Arabic `views::directed` turns on `Painter::flip`: places are mirrored while painting, and what the view
@@ -134,6 +137,10 @@ The low-level keyboard hook has a thread to itself and only runs a small state m
 not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
+
+Some games (Counter-Strike 2 is one) keep other programs from pressing keys, even in the background. Then the key that tells Windows "this was not Win alone"
+never arrives, and both Start menus would open. That is noticed at the press of the Windows key, and only then the hook keeps the key to itself and does the
+most common shortcuts of Windows on its own (`On::deaf`).
 
 ## Handing on the keyboard
 

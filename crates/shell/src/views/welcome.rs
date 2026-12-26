@@ -6,7 +6,7 @@ use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
-pub const SIZE: (f32, f32) = (520.0, 400.0);
+pub const SIZE: (f32, f32) = (520.0, 440.0);
 
 pub fn draw(ui: &mut Ui, step: u8) {
     let (st, c) = (ui.st, ui.c);
@@ -54,6 +54,14 @@ pub fn draw(ui: &mut Ui, step: u8) {
             let e = st.cfg.bar.edge;
             let set = |e: Edge| Act::Set(Rc::new(move |c| c.bar.edge = e));
             ui.segments(a.cut_top(42.0), &[(tr("Bottom").into(), e == Edge::Bottom, set(Edge::Bottom)), (tr("Top").into(), e == Edge::Top, set(Edge::Top))]);
+            if st.monitors > 1 {
+                a.cut_top(14.0);
+                ui.text(tr("Screens"), a.cut_top(26.0), ty::SMALL, 600, c.dim);
+                let s = st.cfg.bar.screens;
+                let set = |s: Screens| Act::Set(Rc::new(move |c| c.bar.screens = s));
+                let choice = |name: &str, x: Screens| (name.to_string(), s == x, set(x));
+                ui.segments(a.cut_top(42.0), &[choice(tr("Every screen"), Screens::All), choice(tr("Other screens"), Screens::Others), choice(tr("Main screen"), Screens::Main)]);
+            }
             ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(0)));
             ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(2)));
         }

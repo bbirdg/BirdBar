@@ -3,11 +3,12 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.5.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
-authors = ["Smooth contributors"]
+authors = ["BlackBird", "fursonek and the contributors to Smooth"]
+repository = "https://github.com/bbirdg/BirdBar"
 
 [workspace.dependencies]
 smooth-shapes = { path = "crates/shapes" }
