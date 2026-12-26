@@ -138,7 +138,9 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
-    dimmed: bool,
+    /// What lies over the window in use: it is faint and lets clicks through. With it, from where to where the window goes.
+    ghosts: Vec<Island>,
+    behind: (i32, i32),
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
@@ -205,7 +207,8 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             bars,
-            dimmed: false,
+            ghosts: vec![],
+            behind: (0, 0),
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
@@ -532,14 +535,21 @@ impl Overlay {
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
             v.push((0, y, self.m.w, y + strip, 0));
         }
-        let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| b.1.rect).collect();
-        for r in resting {
-            let r = px(self.to_the_edge(st, r), k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
+        // Of what is a ghost only the pieces beside the window take clicks.
+        let mut add = |i: Option<Island>, r: Rect, q: i32| {
+            let (l, right, top, bottom) = (r.x as i32, r.right() as i32, r.y as i32, r.bottom() as i32);
+            if i.is_none_or(|i| !self.ghosts.contains(&i)) {
+                return v.push((l, top, right, bottom, q));
+            }
+            let window = (self.behind.0 - self.m.x, self.behind.1 - self.m.x);
+            v.extend(smooth_core::layout::spared((l, right), window).1.into_iter().map(|(l, r)| (l, top, r, bottom, 0)));
+        };
+        for (i, s) in self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))) {
+            add(Some(*i), px(self.to_the_edge(st, s.rect), k), 0);
         }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
-            let r = px(s.rect, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
+        let panels = [&self.pop, &self.sheet, &self.menu].into_iter().flatten().map(|s| (None, s));
+        for (i, s) in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| (Some(b.0), &b.1)).chain(panels) {
+            add(i, px(s.rect, k), (views::radius(&s.what, s.rect.h) * k) as i32);
         }
         if v != self.region {
             win::region(self.input, &v);
@@ -709,13 +719,51 @@ impl Overlay {
             self.mask(st);
         }
     }
-    /// Step back from the window in use, so that both can be read; come forward at once.
-    pub fn dim(&mut self, on: bool, motion: Motion) {
-        const BACK: f32 = 0.42;
-        if std::mem::replace(&mut self.dimmed, on) != on {
-            let (to, time) = if on { (BACK, motion.content_in() * 2) } else { (1.0, motion.content_in()) };
-            let _ = smooth_compose::glass::fade(&self.bars, None, to, time, Duration::ZERO);
+    /// Let what lies over the window in use step back, so that this window can be read and clicked. `window`: where that is, from
+    /// left to right on the desktop; `None` when nothing has to. `news`: the pill has something to say. `at`: the pointer.
+    pub fn yield_to(&mut self, st: &State, motion: Motion, window: Option<(i32, i32)>, news: bool, at: (i32, i32)) {
+        const BACK: f32 = 0.28;
+        // Under the pointer hardly anything stays, or one could not see what one clicks.
+        const ASIDE: f32 = 0.10;
+        // Less than that is not worth it.
+        const SHARE: f32 = 0.34;
+        let over = |r: Rect| window.is_some_and(|w| smooth_core::layout::spared(self.ends(r), w).0 >= SHARE);
+        let resting = self.bar.iter().filter(|b| matches!(b.1.what, What::Island(_)) && !(news && b.0 == Island::Pill));
+        let ghosts: Vec<Island> = resting.filter(|b| over(b.1.rect)).map(|b| b.0).collect();
+        let behind = window.unwrap_or_default();
+        if (&ghosts, behind) != (&self.ghosts, self.behind) {
+            (self.ghosts, self.behind) = (ghosts, behind);
+            self.mask(st);
         }
+        let under = self.ghost_at(at);
+        for (i, c) in &self.carriers {
+            let (to, time) = match self.ghosts.contains(i) {
+                true if under == Some(*i) => (ASIDE, motion.content_in()),
+                true => (BACK, motion.content_in() * 2),
+                false => (1.0, motion.content_in()),
+            };
+            let _ = c.veil(to, time);
+        }
+    }
+    /// From where to where something on the bar goes, on the desktop.
+    fn ends(&self, r: Rect) -> (i32, i32) {
+        let r = px(r, self.scale);
+        (self.m.x + r.x as i32, self.m.x + r.right() as i32)
+    }
+    pub fn yields(&self) -> bool {
+        !self.ghosts.is_empty()
+    }
+    /// What the pointer goes through at this point of the desktop.
+    pub fn ghost_at(&self, (x, y): (i32, i32)) -> Option<Island> {
+        if x < self.behind.0 || x >= self.behind.1 {
+            return None;
+        }
+        let near = |r: Rect| {
+            let (l, right) = self.ends(r);
+            let r = px(r, self.scale);
+            (l..right).contains(&x) && (self.m.y + r.y as i32..self.m.y + r.bottom() as i32).contains(&y)
+        };
+        self.bar.iter().find(|b| self.ghosts.contains(&b.0) && near(b.1.rect)).map(|b| b.0)
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {

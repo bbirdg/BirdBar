@@ -75,6 +75,10 @@ pub enum Tick {
     Keyboard,
     /// Has it changed? Asked only while no hook tells us about the keys.
     Language,
+    /// What does the pointer do where the bar lets it through?
+    Through,
+    /// Is anybody still at the bar that was called back?
+    Asleep,
 }
 
 struct TrayMenu {
@@ -172,8 +176,14 @@ pub struct App {
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
     reached: Vec<isize>,
-    /// The screen on which the window in use lies under the bar.
-    under: Option<isize>,
+    /// The window in use lies under the bar of this screen, from here to there.
+    under: Option<(isize, (i32, i32))>,
+    /// The bar of this screen was called back from there, and somebody was at it at that moment.
+    woken: Option<(isize, Instant)>,
+    /// The last click that went through the bar: when and where.
+    tapped: Option<(Instant, (i32, i32))>,
+    /// Whether the button is still down from it.
+    tapping: bool,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     pub game: bool,
@@ -271,6 +281,9 @@ impl App {
             covered: vec![],
             reached: vec![],
             under: None,
+            woken: None,
+            tapped: None,
+            tapping: false,
             revealed: None,
             game: false,
             visible: true,
@@ -382,12 +395,32 @@ impl App {
         self.leave();
     }
 
-    /// Nobody needs the bar of this screen right now, and it lies over the window in use.
-    fn steps_back(&self, s: &Overlay) -> bool {
+    /// The window in use that the bar of this screen has to make way for, if nobody needs the bar right now.
+    fn window_under(&self, s: &Overlay) -> Option<(i32, i32)> {
         let id = s.m.id;
-        let open = [&self.shown.panel].into_iter().flatten().any(|p| p.monitor == id) || [&self.shown.menu].into_iter().flatten().any(|p| p.monitor == id);
-        let pointed = self.pointer.is_some_and(|p| p.0 == s.input) || !matches!(self.grab, crate::input::Grab::None);
-        self.st.cfg.bar.dim && self.under == Some(id) && !open && !pointed && !self.news(false)
+        let open = self.shown.panel.as_ref().is_some_and(|p| p.monitor == id) || self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
+        let busy = open || !matches!(self.grab, crate::input::Grab::None) || self.woken.is_some_and(|w| w.0 == id);
+        self.under.filter(|u| self.st.cfg.bar.dim && u.0 == id && !busy).map(|u| u.1)
+    }
+    /// Clicks that go through the bar are not ours, so nobody tells us about them. Two in a row call the bar back.
+    fn look_through(&mut self) {
+        let at = self.pointer();
+        let (down, since) = util::main_button();
+        let pressed = !std::mem::replace(&mut self.tapping, down) && (down || since);
+        let Some(id) = self.screens.iter().find(|s| s.ghost_at(at).is_some()).map(|s| s.m.id) else { return };
+        if !pressed {
+            return;
+        }
+        let again = self.tapped.is_some_and(|(t, p)| t.elapsed() <= util::double_click() && (p.0 - at.0).abs().max((p.1 - at.1).abs()) < 8);
+        self.tapped = (!again).then(|| (Instant::now(), at));
+        if again {
+            self.wake(id);
+        }
+    }
+    /// Keep the bar of this screen in front until nobody has been at it for a moment.
+    fn wake(&mut self, id: isize) {
+        self.woken = Some((id, Instant::now()));
+        self.after(Tick::Asleep, 400);
     }
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
@@ -401,9 +434,15 @@ impl App {
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
         }
+        let (at, news) = (self.pointer(), self.news(false));
         for n in 0..self.screens.len() {
-            let on = self.steps_back(&self.screens[n]);
-            self.screens[n].dim(on, self.motion);
+            let window = self.window_under(&self.screens[n]);
+            self.screens[n].yield_to(&self.st, self.motion, window, news, at);
+        }
+        if self.visible && !self.game && self.screens.iter().any(|s| s.yields()) && !self.waiting(Tick::Through) {
+            // Often while the pointer is there, or a quick double click would be missed.
+            let there = self.screens.iter().any(|s| s.ghost_at(at).is_some());
+            self.after(Tick::Through, if there { 15 } else { 120 });
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -623,6 +662,20 @@ impl App {
             Tick::TrayClick => self.tray_click = None,
             Tick::TrayMenu => self.tray_foreground(true),
             Tick::Keyboard => self.keyboard_language(),
+            Tick::Through => self.look_through(),
+            Tick::Asleep => {
+                if let Some((id, t)) = self.woken {
+                    let on = |p: &(isize, f32, f32)| self.screens.iter().any(|s| s.m.id == id && s.input == p.0);
+                    let open = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
+                    if open || self.pointer.as_ref().is_some_and(on) {
+                        self.wake(id);
+                    } else if t.elapsed() > Duration::from_millis(1500) {
+                        self.woken = None;
+                    } else {
+                        self.after(Tick::Asleep, 400);
+                    }
+                }
+            }
             Tick::Language => {
                 let now = layouts::of(wins::foreground());
                 if now.is_some_and(|k| k != self.st.keyboard) {
@@ -1273,7 +1326,15 @@ impl App {
         let front = wins::foreground();
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
-        self.under = self.screens.iter().find(|s| wins::reaches(front, s.m.id, s.area(&self.st))).map(|s| s.m.id).filter(|_| self.st.wins.iter().any(|w| w.hwnd == front));
+        let under = self.screens.iter().map(|s| s.m.id).zip(self.screens.iter().map(|s| s.area(&self.st))).find(|(id, area)| wins::reaches(front, *id, *area));
+        let under = under.filter(|_| self.st.wins.iter().any(|w| w.hwnd == front)).and_then(|(id, _)| wins::seen(front).map(|q| (id, (q.0, q.2))));
+        if under.map(|u| u.0) != self.under.map(|u| u.0) {
+            // It does not step back from under the pointer: that is where the window was just chosen.
+            if let Some((id, _)) = under.filter(|u| self.screens.iter().any(|s| s.m.id == u.0 && self.pointer.is_some_and(|p| p.0 == s.input))) {
+                self.wake(id);
+            }
+        }
+        self.under = under;
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {

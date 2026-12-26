@@ -24,6 +24,9 @@ pub struct Away {
 /// happens inside, so neither has to know about the other.
 pub struct Carrier {
     pub visual: ContainerVisual,
+    /// Inside, so that being faint has nothing to do with coming and going.
+    veil: ContainerVisual,
+    shows: Cell<f32>,
     /// From when on nothing of it can be seen.
     gone: Cell<Option<Instant>>,
 }
@@ -31,9 +34,18 @@ pub struct Carrier {
 impl Carrier {
     pub fn new(gfx: &Gfx, glass: &Glass) -> Result<Carrier> {
         let visual = gfx.compositor.CreateContainerVisual()?;
-        visual.Children()?.InsertAtTop(&glass.root)?;
+        let veil = gfx.compositor.CreateContainerVisual()?;
+        veil.Children()?.InsertAtTop(&glass.root)?;
+        visual.Children()?.InsertAtTop(&veil)?;
         glass.rest(&visual.cast()?)?;
-        Ok(Carrier { visual, gone: Cell::new(None) })
+        Ok(Carrier { visual, veil, shows: Cell::new(1.0), gone: Cell::new(None) })
+    }
+    /// How much of it is to be seen while it is there, 0 to 1.
+    pub fn veil(&self, to: f32, time: Duration) -> Result<()> {
+        if self.shows.replace(to) == to {
+            return Ok(());
+        }
+        fade(&self.veil, None, to, time, Duration::ZERO)
     }
     /// Out of sight, at once.
     pub fn stow(&self) -> Result<()> {

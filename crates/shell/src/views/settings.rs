@@ -241,7 +241,7 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications and the volume.")),
             }
-            l.toggle(tr("Dim over windows"), tr("While the window you use lies under it; pointing at it brings it back"), cfg.bar.dim, |c| c.bar.dim ^= true);
+            l.toggle(tr("Dim over windows"), tr("Over the window you use. Clicks go through it, a double click brings it back"), cfg.bar.dim, |c| c.bar.dim ^= true);
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             // Windows keeps them together with the main taskbar.

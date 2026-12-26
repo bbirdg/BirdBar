@@ -91,9 +91,26 @@ pub fn land(size: (f32, f32), at: (f32, f32), work: Rect) -> Rect {
     rect(within(at.0 - w / 2.0, work.x, work.right() - w), within(at.1 - h / 2.0, work.y, work.bottom() - h), w, h)
 }
 
+/// What a window leaves free of something on the bar, both given as their left and right ends: how much of it lies over
+/// the window, 0 to 1, and the pieces that do not.
+pub fn spared((l, r): (i32, i32), (wl, wr): (i32, i32)) -> (f32, Vec<(i32, i32)>) {
+    let (a, b) = (l.max(wl), r.min(wr));
+    if a >= b || l >= r {
+        return (0.0, vec![(l, r)]);
+    }
+    ((b - a) as f32 / (r - l) as f32, [(l, a), (b, r)].into_iter().filter(|p| p.0 < p.1).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_window_covers_all_a_part_or_nothing() {
+        assert_eq!(spared((100, 200), (0, 500)), (1.0, vec![]));
+        assert_eq!(spared((100, 200), (150, 500)), (0.5, vec![(100, 150)]));
+        assert_eq!(spared((100, 200), (120, 180)), (0.6, vec![(100, 120), (180, 200)]));
+        assert_eq!(spared((100, 200), (200, 500)), (0.0, vec![(100, 200)]));
+    }
     #[test]
     fn a_dropped_window_stays_on_its_screen() {
         let work = rect(-1920.0, 360.0, 1920.0, 1040.0);

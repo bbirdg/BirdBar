@@ -226,6 +226,16 @@ pub fn cursor() -> (i32, i32) {
 pub fn pressed(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) != 0 }
 }
+/// The main mouse button, wherever the pointer is: whether it is down, and whether it was pressed since this was last asked.
+pub fn main_button() -> (bool, bool) {
+    unsafe {
+        let v = GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON } else { VK_LBUTTON }.0 as i32);
+        (v < 0, v & 1 != 0)
+    }
+}
+pub fn double_click() -> std::time::Duration {
+    std::time::Duration::from_millis(unsafe { GetDoubleClickTime() } as u64)
+}
 pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }

@@ -382,21 +382,22 @@ pub fn fullscreen(h: isize) -> Option<isize> {
         is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
     }
 }
+/// What can be seen of a window, on the desktop: `left, top, right, bottom`.
+pub fn seen(h: isize) -> Option<(i32, i32, i32, i32)> {
+    let mut q = RECT::default();
+    unsafe {
+        // Without the invisible edges that are there to be grabbed.
+        if DwmGetWindowAttribute(hwnd(h), DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            GetWindowRect(hwnd(h), &mut q).ok()?;
+        }
+    }
+    Some((q.left, q.top, q.right, q.bottom))
+}
 /// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
 pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> bool {
-    unsafe {
-        let w = hwnd(h);
-        // A maximised window hangs a little over the edges, into the next monitor.
-        if IsZoomed(w).as_bool() && MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize != monitor {
-            return false;
-        }
-        let mut q = RECT::default();
-        // Without the invisible edges that are there to be grabbed.
-        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(w, &mut q).is_err() {
-            return false;
-        }
-        q.left < r && q.right > l && q.top < b && q.bottom > t
-    }
+    // A maximised window hangs a little over the edges, into the next monitor.
+    let elsewhere = unsafe { IsZoomed(hwnd(h)).as_bool() && MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST).0 as isize != monitor };
+    !elsewhere && seen(h).is_some_and(|q| q.0 < r && q.2 > l && q.1 < b && q.3 > t)
 }
 /// Windows itself says a full-screen game is running.
 pub fn game_running() -> bool {
