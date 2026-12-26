@@ -1,6 +1,7 @@
 <p align="center"><img src="docs/images/dark.jpg" width="100%" alt="BirdBar: quick settings, the home panel and Start above the bar"></p>
 <h1 align="center">BirdBar</h1>
 <p align="center">A floating glass bar for Windows 11, in place of the taskbar. In English, Arabic and Polish.</p>
+<p align="center"><a href="README.ar.md">اقرأها بالعربي</a></p>
 
 BirdBar is an enhanced version of **[Smooth](https://github.com/fursonek/smooth)** by fursonek and its contributors. The idea, the glass, the movement and most
 of the code are theirs. This version changes what got in the way for us and adds Arabic. It is free, open source and has no account and no tracking.
