@@ -9,7 +9,7 @@ The first version of BirdBar, made from Smooth 0.5.0.
 - **Arabic**, with panels from right to left. Arabic song titles scroll the right way.
 - **The language of the keyboard** on the bar, and unread numbers on the icons of apps.
 - **Other screens only**, if you like: the main one then keeps the Windows taskbar.
-- **No empty strip**, if you like: what lies over your window turns faint and lets clicks through. A double click there brings the bar back.
+- **It steps back**: without the space kept for the bar, what lies over your window turns faint and lets clicks through. A double click there brings the bar back.
 - **One look**: text sizes, corners, words and times follow the same rules everywhere, and small text has enough contrast. The typeface is part of the
   program.
 - Clearing the clipboard list asks first.

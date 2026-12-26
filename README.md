@@ -12,7 +12,7 @@ of the code are theirs. This version changes what got in the way for us and adds
 | **Arabic** | the whole interface, with panels laid out from right to left |
 | **Keyboard language** | shown on the bar, one click changes it |
 | **More than one screen** | the bar can live on the other screens only; the main one keeps the Windows taskbar and its keys |
-| **No empty strip** | with *Keep space for the bar* switched off, windows reach the edge. What lies over your window turns faint and lets clicks through; a double click there brings the bar back |
+| **It steps back** | with *Keep space for the bar* switched off, what lies over your window turns faint and lets clicks through; a double click there brings the bar back |
 | **Windows key and games** | no second Start menu when a game keeps other programs from pressing keys |
 | **App badges** | unread numbers of Discord and others on their icons |
 | **A calmer look** | one scale for text, corners and words; text that meets WCAG AA contrast; the typeface comes with the program |
