@@ -9,7 +9,10 @@ Not published. Made by fursonek and contributors, changed here; GPL 3.0, see [LI
 - No space is kept under the bar by default, so windows reach the bottom of the screen.
 - Shows the language of the keyboard and changes it (Smooth pull request 265), app badges (319), and does not trip Explorer when it restarts (221).
 - Gone: the updater, the installer, AI limits and agents, GitHub activity, login codes from notifications.
-- BlackBird mark, font and colour. Only the pill has the shape of a pill; numbers without rings; no greeting.
+- Arabic, with panels laid out from right to left (players keep their direction). English and Polish as before.
+- The bar steps back while the window in use lies under it, and comes forward when pointed at.
+- BlackBird mark, font and colour. The logo stays upright; its wing shows the brand's colour while Start is open.
+- Only the pill has the shape of a pill; numbers without rings; no greeting. Clearing the clipboard asks first.
 
 ## Use
 

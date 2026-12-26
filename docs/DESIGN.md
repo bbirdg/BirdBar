@@ -93,6 +93,21 @@ the compositor on the graphics card either way. The device can be lost at any ti
 Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
 
+### One look
+
+`ui.rs` holds the scales: `ty` for text, `round` for corners. Views use those names, not numbers. A view asks for plain (400) or strong (600) text;
+the painter turns that into the cut BlackBird wants there (500, 600, 700, and BlackBird Display once in a view). A test in `shapes/color.rs` holds
+every colour that is written with to 4.5 to 1 on the glass and on cards. Time is written by `date::span` and `date::rough` only.
+
+### From right to left
+
+Views are written from left to right. For Arabic `views::directed` turns on `Painter::flip`: places are mirrored while painting, and what the view
+recorded (`Out`) is mirrored after it. Pictures, players (`Ui::upright`) and the bar itself are not. The direction of a text comes from its first
+letter, so an Arabic title is right in the English interface too. `i18n::whole` keeps `296 GB` in order inside a sentence.
+
+Nothing that lives on the graphics device may sit in a `thread_local`: it would be let go after the device is gone, and the program would end
+with an error, which the guard takes for a crash.
+
 ## The loop
 
 ```
