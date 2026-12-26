@@ -475,36 +475,25 @@ fn wing(c: &Palette) -> [Color; 3] {
         _ => of([0x2f7bff, 0x3ea0ff, 0x7cc4ff], [0x1f63d6, 0x2f7bff, 0x3ea0ff]),
     }
 }
+/// Made anew each time: that takes a moment, happens rarely, and nothing on the graphics device is left over when the program ends.
 fn mark(p: &Painter, col: Color, wing: Option<[Color; 3]>, r: Rect) {
-    type Look = (Color, Option<[Color; 3]>);
-    thread_local!(static MADE: std::cell::RefCell<Vec<(Look, Rc<Bitmap>)>> = const { std::cell::RefCell::new(vec![]) });
-    let b = MADE.with_borrow_mut(|made| {
-        if let Some((_, b)) = made.iter().find(|m| m.0 == (col, wing)) {
-            return b.clone();
-        }
-        let mut bgra = Vec::with_capacity(SHAPE.len() * 4);
-        for (i, (all, low)) in SHAPE.iter().zip(WING).enumerate() {
-            let (all, low) = (*all as f32, *low as f32);
-            let tone = wing.map_or(col, |s| {
-                // Measured from the logo files: the gradient runs from the tip of the wing to its root.
-                let (x, y) = ((i as u32 % SIDE) as f32 + 0.5, (i as u32 / SIDE) as f32 + 0.5);
-                let t = ((1.627 * x + 1.244 * y) / SIDE as f32 - 0.803).clamp(0.0, 1.0) * 2.0;
-                if t < 1.0 {
-                    s[0].mix(s[1], t)
-                } else {
-                    s[1].mix(s[2], t - 1.0)
-                }
-            });
-            let body = (all - low).max(0.0);
-            bgra.extend([(col.b, tone.b), (col.g, tone.g), (col.r, tone.r), (1.0, 1.0)].map(|(a, b)| (a * body + b * low).round().min(255.0) as u8));
-        }
-        let b = Bitmap::new(SIDE, SIDE, bgra);
-        // Two at rest and in use; a few more while somebody tries out colours.
-        made.truncate(5);
-        made.insert(0, ((col, wing), b.clone()));
-        b
-    });
-    p.image_fit(&b, r, 1.0);
+    let mut bgra = Vec::with_capacity(SHAPE.len() * 4);
+    for (i, (all, low)) in SHAPE.iter().zip(WING).enumerate() {
+        let (all, low) = (*all as f32, *low as f32);
+        let tone = wing.map_or(col, |s| {
+            // Measured from the logo files: the gradient runs from the tip of the wing to its root.
+            let (x, y) = ((i as u32 % SIDE) as f32 + 0.5, (i as u32 / SIDE) as f32 + 0.5);
+            let t = ((1.627 * x + 1.244 * y) / SIDE as f32 - 0.803).clamp(0.0, 1.0) * 2.0;
+            if t < 1.0 {
+                s[0].mix(s[1], t)
+            } else {
+                s[1].mix(s[2], t - 1.0)
+            }
+        });
+        let body = (all - low).max(0.0);
+        bgra.extend([(col.b, tone.b), (col.g, tone.g), (col.r, tone.r), (1.0, 1.0)].map(|(a, b)| (a * body + b * low).round().min(255.0) as u8));
+    }
+    p.image_fit(&Bitmap::new(SIDE, SIDE, bgra), r, 1.0);
 }
 
 pub fn draw_sprite(p: &Painter, c: &Palette, s: &Sprite, r: Rect) {
