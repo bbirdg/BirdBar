@@ -57,6 +57,8 @@ pub enum Menu {
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
+    /// Asks first, too: what was copied is not kept anywhere else.
+    Clear,
     File(String),
     Bar,
     Power,
@@ -352,6 +354,8 @@ pub struct State {
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
+    /// The screen on which Start is open.
+    pub start_on: Option<isize>,
     pub autostart: bool,
 }
 
@@ -428,6 +432,7 @@ impl State {
             switch: vec![],
             monitor: 0,
             main: 0,
+            start_on: None,
             autostart: false,
         }
     }
@@ -564,7 +569,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None });
         st.main = 1;
         for (hwnd, id, monitor) in [(10, "a", 1), (11, "a", 2), (12, "b", 1)] {
             st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
@@ -587,7 +592,7 @@ mod tests {
     }
     #[test]
     fn an_app_wears_the_badge_of_one_of_its_windows() {
-        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None };
         let mut st = State::new(Default::default(), look);
         let task = |windows: &[isize]| Task { id: "a".into(), windows: windows.to_vec(), pinned: true };
         let b = Bitmap::new(1, 1, vec![255; 4]);
@@ -597,7 +602,7 @@ mod tests {
     }
     #[test]
     fn a_holiday_lasts_all_day() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None });
         let d = Date::new(2026, 12, 24);
         st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
         for day in [d, d.add(1)] {

@@ -9,6 +9,7 @@ use smooth_core::config::{Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
+use smooth_core::i18n::Tongue;
 use smooth_core::ics::Event;
 use smooth_core::removal::{Entry, Remove};
 use smooth_core::stash::{Picture, Sort, StashKind};
@@ -31,10 +32,17 @@ pub fn run(args: &[String]) -> Result<()> {
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let has = |f: &str| args.iter().any(|a| a == f);
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
-        smooth_core::i18n::set_polish(has("pl"));
+        smooth_core::i18n::speak(if has("ar") {
+            Tongue::Arabic
+        } else if has("pl") {
+            Tongue::Polish
+        } else {
+            Tongue::English
+        });
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        gfx.shared.set_family(&st.cfg.look.font);
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -79,6 +87,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "bar-start" => {
+            st.start_on = Some(1);
+            return Some(vec![]);
+        }
         "home" => What::Home,
         "month" => {
             st.month = true;
@@ -176,6 +188,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-keyboard" => What::Menu(Menu::Keyboard),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-clear" => What::Menu(Menu::Clear),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
@@ -434,7 +447,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     cfg.bar.order = vec![Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Disk];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.bar.hidden_apps = vec!["Hidden".into()];
-    let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false, accent: None });
+    let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();

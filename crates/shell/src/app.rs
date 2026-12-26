@@ -11,7 +11,7 @@ use smooth_compose::{Bitmap, Gfx};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Screens, Theme};
 use smooth_core::edit::TextBox;
-use smooth_core::i18n::tr;
+use smooth_core::i18n::{tr, Tongue};
 use smooth_core::store;
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
 use smooth_core::{rect, Rect};
@@ -172,6 +172,8 @@ pub struct App {
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
     reached: Vec<isize>,
+    /// The screen on which the window in use lies under the bar.
+    under: Option<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     pub game: bool,
@@ -268,6 +270,7 @@ impl App {
             tray_menu: None,
             covered: vec![],
             reached: vec![],
+            under: None,
             revealed: None,
             game: false,
             visible: true,
@@ -379,12 +382,28 @@ impl App {
         self.leave();
     }
 
+    /// Nobody needs the bar of this screen right now, and it lies over the window in use.
+    fn steps_back(&self, s: &Overlay) -> bool {
+        let id = s.m.id;
+        let open = [&self.shown.panel].into_iter().flatten().any(|p| p.monitor == id) || [&self.shown.menu].into_iter().flatten().any(|p| p.monitor == id);
+        let pointed = self.pointer.is_some_and(|p| p.0 == s.input) || !matches!(self.grab, crate::input::Grab::None);
+        self.st.cfg.bar.dim && self.under == Some(id) && !open && !pointed && !self.news(false)
+    }
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        let start_on = self.shown.panel.as_ref().filter(|p| p.what == What::Start).map(|p| p.monitor);
+        if self.st.start_on != start_on {
+            self.st.start_on = start_on;
+            self.dirty |= topic::APPS;
+        }
         if self.dirty != 0 {
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
+        }
+        for n in 0..self.screens.len() {
+            let on = self.steps_back(&self.screens[n]);
+            self.screens[n].dim(on, self.motion);
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -1006,10 +1025,11 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
-        smooth_core::i18n::set_polish(match cfg.general.language {
-            Lang::Auto => sys.polish,
-            Lang::En => false,
-            Lang::Pl => true,
+        smooth_core::i18n::speak(match cfg.general.language {
+            Lang::Auto => sys.tongue,
+            Lang::En => Tongue::English,
+            Lang::Pl => Tongue::Polish,
+            Lang::Ar => Tongue::Arabic,
         });
         let dark = match cfg.look.theme {
             Theme::Dark => true,
@@ -1159,7 +1179,7 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.dim, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -1253,6 +1273,7 @@ impl App {
         let front = wins::foreground();
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
+        self.under = self.screens.iter().find(|s| wins::reaches(front, s.m.id, s.area(&self.st))).map(|s| s.m.id).filter(|_| self.st.wins.iter().any(|w| w.hwnd == front));
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
@@ -1749,7 +1770,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide, c.bar.screens)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide, c.bar.screens, c.bar.dim)
         };
         if g(&was) != g(&now) {
             self.take_over();

@@ -39,7 +39,7 @@ choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
-choice!(Lang { Auto, En, Pl });
+choice!(Lang { Auto, En, Pl, Ar });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -157,6 +157,8 @@ pub struct Bar {
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
+    /// Step back while the window in use lies under the bar.
+    pub dim: bool,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -290,6 +292,7 @@ impl Default for Bar {
             floating_panels: false,
             hide: Hide::Never,
             reserve_space: false,
+            dim: true,
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,

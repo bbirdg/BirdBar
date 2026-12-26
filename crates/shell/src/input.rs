@@ -8,6 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
+use smooth_compose::painter::reads_left;
 use smooth_core::config::{Bar, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
@@ -34,7 +35,8 @@ pub enum Grab {
         take: Option<u64>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
-    Slide(Slide, Rect, bool),
+    /// The place, whether it is a thick one, and whether it grows to the left.
+    Slide(Slide, Rect, bool, bool),
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
@@ -158,9 +160,9 @@ impl App {
                     _ => {}
                 }
             }
-            Grab::Slide(s, r, thick) => {
-                let (s, r, thick) = (s.clone(), *r, *thick);
-                self.slide(&s, r, thick, x);
+            Grab::Slide(s, r, thick, flip) => {
+                let (s, r, thick, flip) = (s.clone(), *r, *thick, *flip);
+                self.slide(&s, r, thick, if flip { r.x + r.right() - x } else { x });
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
@@ -371,8 +373,8 @@ impl App {
         self.grab = match (&spot.act, button) {
             (Act::Slide(s), Button::Left) => {
                 let thick = spot.r.h > 26.0;
-                self.slide(s, r, thick, x);
-                Grab::Slide(s.clone(), r, thick)
+                self.slide(s, r, thick, if spot.flip { r.x + r.right() - x } else { x });
+                Grab::Slide(s.clone(), r, thick, spot.flip)
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
@@ -653,11 +655,12 @@ impl App {
         self.dirty |= topic::EDIT;
     }
     fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
-        let Some((left, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, q))) else { return };
+        let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, 0.0), q))) else { return };
         let sh = self.gfx.shared.clone();
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
         let shown = if f == Field::WifiPassword { "•".repeat(t.len()) } else { t.text.clone() };
-        t.place(sh.char_at(&shown, size, 400, x - left), select);
+        let from = if reads_left(&shown) { r.right() - x } else { x - r.x };
+        t.place(sh.char_at(&shown, size, 400, from), select);
         self.dirty |= topic::EDIT;
     }
     /// Typing into a field; `true` when it changed the text.
@@ -665,6 +668,12 @@ impl App {
         let host = self.link_host();
         let t = self.st.drafts.entry(f).or_default();
         let before = t.text.clone();
+        // The arrow keys go where they point.
+        let k = match k {
+            VK_LEFT if reads_left(&t.text) => VK_RIGHT,
+            VK_RIGHT if reads_left(&t.text) => VK_LEFT,
+            k => k,
+        };
         match k {
             VK_LEFT => t.go(if ctrl { Move::WordLeft } else { Move::Left }, shift),
             VK_RIGHT => t.go(if ctrl { Move::WordRight } else { Move::Right }, shift),
@@ -901,8 +910,8 @@ impl App {
     fn nudge(&mut self, by: f32) -> bool {
         let Some((w, slot, p)) = self.focus else { return false };
         let Some(n) = self.index(w) else { return false };
-        let Some((Act::Slide(s), v)) = self.screens[n].spot(slot, p).map(|(s, _)| (s.act.clone(), s.value)) else { return false };
-        self.slide_to(&s, (v + by).clamp(0.0, 1.0));
+        let Some((Act::Slide(s), v, flip)) = self.screens[n].spot(slot, p).map(|(s, _)| (s.act.clone(), s.value, s.flip)) else { return false };
+        self.slide_to(&s, (if flip { v - by } else { v + by }).clamp(0.0, 1.0));
         self.slide_end(&s);
         true
     }

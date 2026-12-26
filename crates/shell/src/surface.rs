@@ -241,7 +241,6 @@ pub struct Page {
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
-    turned: bool,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
     pub out: Out,
@@ -269,7 +268,6 @@ impl Page {
             marquee: None,
             sprites: HashMap::new(),
             gone: vec![],
-            turned: false,
             held: None,
             out: Out::default(),
         })
@@ -479,8 +477,8 @@ impl Page {
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
                     if fresh {
-                        // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if s.draw == Drawn::Mark { r.h / 2.0 } else { self.ground(cx, r.h) };
+                        // It stands on the edge of the screen. The mark is a button, pressed in the middle.
+                        let ground = if s.draw.is_mark() { r.h / 2.0 } else { self.ground(cx, r.h) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
@@ -538,8 +536,12 @@ impl Page {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
         let up = if cx.st.cfg.bar.edge == Edge::Bottom { cx.scale } else { -cx.scale };
         let v: Visual = l.visual.cast()?;
+        // A logo gives way a little and comes straight back; wobbling is for the icons of apps.
+        let mark = self.sprites[key].sprite.draw.is_mark();
         match p {
             _ if cx.motion.reduced => Ok(()),
+            Poke::Down if mark => scale(&v, None, 0.9, cx.motion.feedback(), Duration::ZERO),
+            Poke::Up if mark => scale(&v, None, 1.0, cx.motion.feedback(), Duration::ZERO),
             Poke::Down => scale(&v, None, 0.8, cx.motion.feedback(), Duration::ZERO),
             Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
@@ -560,16 +562,6 @@ impl Page {
             scale(&p.visual, on.map(|_| 0.3), 1.0, on, after)?;
         }
         Ok(())
-    }
-    /// The mark lies on its side while Start is open.
-    pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
-        if std::mem::replace(&mut self.turned, on) == on {
-            return Ok(());
-        }
-        match self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark).and_then(|l| l.pic.as_ref()) {
-            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 90.0 } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
-            None => Ok(()),
-        }
     }
 
     /// A place gives way under the finger and lights up from there; `None` when it is let go.

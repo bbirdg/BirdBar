@@ -11,7 +11,7 @@ pub mod welcome;
 pub mod widgets;
 
 use crate::state::*;
-use crate::ui::{Ctx, Ui};
+use crate::ui::{round, ty, Ctx, Ui};
 use smooth_compose::painter::Shared;
 
 /// Parts of the state. A view is painted again only when one of its parts changed.
@@ -156,7 +156,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Menu(m) => menu::size(st, sh, ctx, m),
-        What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
+        What::Tip(t) => (sh.measure(t, ty::SMALL, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
         What::Settings(_) => (settings::W.min(ctx.w - 24.0), settings::H.min(ctx.h - 90.0)),
         What::Welcome(_) => welcome::SIZE,
     }
@@ -176,16 +176,30 @@ pub fn radius(w: &What, h: f32) -> f32 {
     match w {
         // The pill is the only thing on the bar with that shape.
         What::Island(smooth_core::config::Island::Pill) => (h / 2.0).min(24.0),
-        What::Island(_) => 13.0,
-        What::Menu(_) => 14.0,
-        What::Carried(_) => 13.0,
-        What::Tip(_) => 9.0,
-        What::Widget(_) | What::Weather | What::Windows(_) => 18.0,
-        _ => 20.0,
+        What::Island(_) | What::Carried(_) => round::CONTROL,
+        What::Tip(_) => round::SMALL,
+        What::Menu(_) => round::CARD,
+        _ => round::PANEL,
+    }
+}
+
+/// Whether it is laid out from right to left. The bar keeps the order the user gave it, and windows and pictures have no direction.
+fn flips(w: &What) -> bool {
+    smooth_core::i18n::arabic() && !matches!(w, What::Island(_) | What::Carried(_) | What::Tip(_) | What::Switcher | What::Shot)
+}
+/// Views are written from left to right. Where people read the other way, painting and places are turned around here.
+fn directed(ui: &mut Ui, w: &What, view: impl FnOnce(&mut Ui)) {
+    ui.p.flip = flips(w);
+    view(ui);
+    if std::mem::take(&mut ui.p.flip) {
+        ui.out.mirror(ui.p.size.0);
     }
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
+    directed(ui, w, |ui| view(ui, w));
+}
+fn view(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
@@ -200,9 +214,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let mut a = ui.p.area();
             if let Some(c) = swatch(t) {
                 a.cut_left(9.0);
-                ui.p.fill(a.cut_left(16.0).center(16.0, 16.0), 5.0, c);
+                ui.p.fill(a.cut_left(16.0).center(16.0, 16.0), round::TINY, c);
             }
-            ui.center(t, a.inset(6.0, 0.0), 12.5, 400, ui.c.text)
+            ui.center(t, a.inset(6.0, 0.0), ty::SMALL, 400, ui.c.text)
         }
         What::Settings(p) => settings::draw(ui, *p),
         What::Welcome(n) => welcome::draw(ui, *n),
@@ -211,6 +225,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
 
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
 pub fn body(ui: &mut Ui, w: &What) {
+    directed(ui, w, |ui| list(ui, w));
+}
+fn list(ui: &mut Ui, w: &What) {
     match w {
         What::Home => home::body(ui),
         What::Start => start::body(ui),
@@ -227,7 +244,7 @@ mod tests {
     use super::*;
     #[test]
     fn only_the_list_changes_under_the_same_chrome() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None };
         let mut st = State::new(Default::default(), look);
         let home = key(&st, &What::Home);
         st.tab = Tab::Todo;

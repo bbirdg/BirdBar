@@ -3,7 +3,7 @@ use super::bar::music_color;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::date::{clock, countdown, minutes};
+use smooth_core::date::{clock, countdown, minutes, span};
 use smooth_core::i18n::{capital, day_month, long_date, month, tr, weekday, weekday_short};
 use smooth_core::{rect, Rect};
 
@@ -64,11 +64,11 @@ pub fn draw(ui: &mut Ui) {
     let set = head.cut_right(36.0);
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     let time = st.clock(minutes(st.now));
-    let w = ui.p.measure(&time, 30.0, 600) + 6.0;
-    ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
+    let w = ui.p.measure(&time, ty::HERO, 600) + 6.0;
+    ui.right(&time, head.cut_right(w), ty::HERO, 600, c.text);
     head.cut_right(10.0);
-    ui.text(&capital(weekday(st.today().weekday())), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
-    ui.text(&day_month(st.today()), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&capital(weekday(st.today().weekday())), rect(head.x, head.y + 2.0, head.w, 26.0), ty::TITLE, 600, c.text);
+    ui.text(&day_month(st.today()), rect(head.x, head.y + 28.0, head.w, 18.0), ty::SMALL, 400, c.dim);
 
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
@@ -83,7 +83,7 @@ pub fn draw(ui: &mut Ui) {
             .into_iter()
             .map(|t| {
                 let (name, n) = match t {
-                    Tab::Stash => (tr("Stash"), 0),
+                    Tab::Stash => (tr("Clipboard"), 0),
                     Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
                     Tab::Notes => (tr("Notifications"), st.unread()),
                 };
@@ -95,7 +95,7 @@ pub fn draw(ui: &mut Ui) {
         let mut list = a.cut_top(LIST);
         a.cut_top(10.0);
         if on == Tab::Todo {
-            ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
+            ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), ty::BODY);
             list.cut_bottom(6.0);
         }
         let rows = rows(st, on);
@@ -124,13 +124,13 @@ fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
-    ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
+    ui.p.fill_gradient(r, round::CARD, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
     match &st.cover {
-        Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
+        Some(k) => ui.p.image(&k.1, cover, round::CONTROL, 1.0),
         None => {
-            ui.p.fill(cover, 13.0, c.track);
+            ui.p.fill(cover, round::CONTROL, c.track);
             ui.picture(&IconRef::App(t.app.clone()), cover.center(44.0, 44.0));
         }
     }
@@ -140,8 +140,15 @@ fn media(ui: &mut Ui, r: Rect) {
         let b = top.cut_right(30.0);
         ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
     }
-    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
-    ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), ty::HEAD, 600, c.text);
+    ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), ty::SMALL, 400, c.dim);
+    ui.upright(a, playback);
+}
+/// The line and the keys: time runs from left to right on every player.
+fn playback(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = &st.track else { return };
+    let tint = music_color(st);
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
     if t.duration > 0.0 {
@@ -158,8 +165,8 @@ fn media(ui: &mut Ui, r: Rect) {
             s.value = v;
         }
         let w = 56.0;
-        ui.text(&countdown(now as i64), keys.cut_left(w), 11.5, 400, c.dim);
-        ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);
+        ui.text(&countdown(now as i64), keys.cut_left(w), ty::CAPTION, 400, c.dim);
+        ui.right(&countdown(t.duration as i64), keys.cut_right(w), ty::CAPTION, 400, c.dim);
     }
     use smooth_platform::media::Cmd;
     transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
@@ -199,26 +206,26 @@ fn timer(ui: &mut Ui, r: Rect) {
         let ring = a.cut_left(34.0);
         ui.p.ring(ring.cx(), ring.cy(), 13.0, 3.2, left / t.total.max(1) as f32, c.accent, c.track);
         a.cut_left(10.0);
-        ui.text(&countdown(left.ceil() as i64), a.cut_left(86.0), 20.0, 600, c.text);
+        ui.text(&countdown(left.ceil() as i64), a.cut_left(86.0), ty::TITLE, 600, c.text);
         ui.icon_button(a.cut_right(34.0), g::CLOSE, tr("End"), Act::TimerStop);
         a.cut_right(4.0);
         let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
         ui.icon_button(a.cut_right(34.0), gl, l, Act::TimerPause);
-        ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
+        ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, ty::SMALL, 400, c.dim);
         return;
     }
-    let focus = a.cut_right(118.0);
-    let m = st.cfg.home.focus_minutes;
-    ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
+    let label = format!("{} {}", tr("Focus"), span(st.cfg.home.focus_minutes * 60));
+    ui.button(a.cut_right(ui.button_width(Some(g::FOCUS), &label)), Some(g::FOCUS), &label, Kind::Primary, Act::Focus);
     a.cut_right(8.0);
     for n in [15, 5] {
-        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} min"), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
+        let label = span(n * 60);
+        ui.button(a.cut_right(ui.button_width(None, &label)), None, &label, Kind::Normal, Act::Timer(n * 60)).label = format!("{} {label}", tr("Timer"));
         a.cut_right(6.0);
     }
-    ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;
+    ui.spot(a, tr("Set a timer"), round::SMALL, Act::Field(Field::Timer)).role = Role::Field;
     ui.p.icon(g::TIMER, a.cut_left(20.0), 15.0, c.dim);
     a.cut_left(6.0);
-    ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
+    ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), ty::BODY);
 }
 
 fn rows(st: &State, t: Tab) -> usize {
@@ -239,9 +246,7 @@ pub fn ago(utc: i64) -> String {
     let s = (smooth_platform::util::now() - utc).max(0);
     match s {
         0..=59 => tr("now").into(),
-        60..=3599 => format!("{} min", s / 60),
-        3600..=86399 => format!("{} h", s / 3600),
-        _ => smooth_core::i18n::plural((s / 86400) as u64, "day", "days", ["dzień", "dni", "dni"]),
+        _ => smooth_core::date::rough(s),
     }
 }
 
@@ -257,7 +262,7 @@ pub fn body(ui: &mut Ui) {
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 let title = super::clips::title(i);
                 let sub = String::new();
-                let s = ui.spot(hit, &format!("{}: {title}", tr("Copy")), 12.0, Act::StashCopy(i.id));
+                let s = ui.spot(hit, &format!("{}: {title}", tr("Copy")), round::CONTROL, Act::StashCopy(i.id));
                 s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
                 s.take = Some(i.id);
                 r.cut_left(6.0);
@@ -267,51 +272,51 @@ pub fn body(ui: &mut Ui) {
                 if i.pinned {
                     ui.p.icon(g::PIN, r.cut_right(20.0), 12.0, c.accent);
                 }
-                ui.right(&ago(i.at), r.cut_right(58.0), 11.5, 400, c.faint);
+                ui.right(&ago(i.at), r.cut_right(58.0), ty::CAPTION, 400, c.faint);
                 r.cut_right(8.0);
                 if sub.is_empty() {
-                    ui.text(&title, r, 13.0, 400, c.text);
+                    ui.text(&title, r, ty::BODY, 400, c.text);
                 } else {
-                    ui.text(&title, rect(r.x, r.y + 5.0, r.w, 20.0), 14.0, 600, c.text);
-                    ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 11.5, 400, c.dim);
+                    ui.text(&title, rect(r.x, r.y + 5.0, r.w, 20.0), ty::HEAD, 600, c.text);
+                    ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), ty::CAPTION, 400, c.dim);
                 }
             }
             let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
             ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::Open(What::Clips));
-            ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
+            ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::Open(What::Menu(Menu::Clear)));
         }
         Tab::Todo => {
             for (i, t) in st.todos.iter().enumerate() {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
-                let s = ui.spot(hit, &t.text, 10.0, Act::TodoDone(i));
+                let s = ui.spot(hit, &t.text, round::SMALL, Act::TodoDone(i));
                 s.role = Role::Toggle(t.done);
                 r.cut_left(8.0);
                 let b = r.cut_left(20.0).center(18.0, 18.0);
                 if t.done {
-                    ui.p.fill(b, 6.0, c.accent);
+                    ui.p.fill(b, round::TINY, c.accent);
                     ui.p.icon(g::CHECK, b, 11.0, c.on_accent);
                 } else {
-                    ui.p.stroke(b, 6.0, 1.6, c.faint);
+                    ui.p.stroke(b, round::TINY, 1.6, c.faint);
                 }
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
-                ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
+                ui.text(&t.text, r, ty::BODY, 400, if t.done { c.faint } else { c.text });
             }
         }
         Tab::Notes => {
             for n in &st.notes {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
-                ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
+                ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), round::CONTROL, Act::NoteOpen(n.id));
                 r.cut_left(8.0);
                 ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-                ui.right(&ago(n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
-                ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
+                ui.right(&ago(n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), ty::CAPTION, 400, c.faint);
+                ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), ty::BODY, 600, c.text);
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
-                ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
+                ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: ty::SMALL, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
@@ -330,16 +335,16 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         ui.button(head.cut_right(68.0).inset(2.0, 3.0), None, tr("Today"), Kind::Normal, Act::Day(today));
     }
     let title = format!("{} {}", month(st.day.m), st.day.y);
-    let w = ui.p.measure(&title, 14.0, 600) + 34.0;
+    let w = ui.p.measure(&title, ty::HEAD, 600) + 34.0;
     let mut t = head.cut_left(w);
-    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), round::SMALL, Act::Month).role = Role::Toggle(st.month);
     ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
-    ui.text(&title, t, 14.0, 600, c.text);
+    ui.text(&title, t, ty::HEAD, 600, c.text);
 
     let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
-        ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
+        ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, ty::CAPTION, 400, c.faint);
     }
     for week in 0..weeks(st) {
         for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
@@ -347,9 +352,9 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
             if on {
-                ui.p.fill(q, 12.0, c.accent);
+                ui.p.fill(q, round::CONTROL, c.accent);
             } else if d == today {
-                ui.p.stroke(q, 12.0, 1.5, c.accent);
+                ui.p.stroke(q, round::CONTROL, 1.5, c.accent);
             }
             let col = if on {
                 c.on_accent
@@ -358,41 +363,41 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), ty::BODY, 600, col);
             for k in 0..st.agenda(d).len().min(3) {
                 let n = st.agenda(d).len().min(3) as f32;
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
             }
-            ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
+            ui.spot(q, &long_date(d), round::CONTROL, Act::Day(d)).role = Role::Radio(on);
         }
     }
     a.cut_top(8.0);
     let list = st.agenda(st.day);
     if list.is_empty() {
-        ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
+        ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), ty::BODY, 400, c.dim);
     }
     for (i, (start, end, title, place, own)) in list.iter().take(4).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
-        ui.p.fill(r, 11.0, c.card);
+        ui.p.fill(r, round::SMALL, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
-        ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
+        ui.text(&when, r.cut_left(62.0), ty::SMALL, 600, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }
         if i == 3 && list.len() > 4 {
-            ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
+            ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), ty::SMALL, 600, c.dim);
         }
-        let w = ui.p.measure(title, 13.0, 400).min(r.w);
-        ui.text(title, r, 13.0, 400, if past { c.dim } else { c.text });
+        let w = ui.p.measure(title, ty::BODY, 400).min(r.w);
+        ui.text(title, r, ty::BODY, 400, if past { c.dim } else { c.text });
         if !place.is_empty() && r.w - w > 60.0 {
-            ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 12.0, 400, c.faint);
+            ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), ty::SMALL, 400, c.faint);
         }
     }
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
-    ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+    ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), ty::BODY);
 }

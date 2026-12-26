@@ -51,7 +51,7 @@ pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let top = a.cut_top(48.0);
-    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), ty::HEAD);
     a.cut_top(12.0);
     if searching(st) {
         return results(ui, a);
@@ -67,11 +67,11 @@ pub fn draw(ui: &mut Ui) {
     let me = foot.cut_left(260.0);
     let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
     ui.p.fill(pic, 15.0, c.accent);
-    let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
+    let name = if st.cfg.general.name.is_empty() { &st.user } else { &st.cfg.general.name };
     let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
-    ui.center(&initial, pic, 13.5, 600, c.on_accent);
-    ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
+    ui.center(&initial, pic, ty::BODY, 600, c.on_accent);
+    ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), ty::BODY, 600, c.text);
+    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), round::CARD, Act::Url("ms-settings:yourinfo".into()));
     for (gl, l, act) in [
         // Behind a menu, so that no single click turns the computer off.
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
@@ -92,20 +92,20 @@ fn recent(st: &State) -> usize {
 
 fn tile(ui: &mut Ui, r: Rect, id: &str) {
     let name = ui.st.app_name(id);
-    let q = r.inset(4.0, 3.0);
-    ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    let q = r.inset(2.0, 3.0);
+    ui.spot(q, &name, round::CARD, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
     let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
     ui.picture(&IconRef::App(key.into()), rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0));
-    ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
+    ui.center(&name, rect(q.x + 2.0, q.bottom() - 28.0, q.w - 4.0, 20.0), ty::CAPTION, 400, ui.c.text);
 }
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
-    ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), ty::BODY, 600, c.dim);
     let pins = pinned(st);
     if pins.is_empty() {
-        ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
+        ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), ty::BODY, 400, c.faint);
     }
     for row in pins.chunks(COLS) {
         for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
@@ -113,21 +113,21 @@ pub fn body(ui: &mut Ui) {
         }
     }
     if recent(st) > 0 {
-        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), ty::BODY, 600, c.dim);
         for row in st.recent[..recent(st)].chunks(2) {
             for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
                 r = r.inset(2.0, 2.0);
-                ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
+                ui.spot(r, name, round::CONTROL, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
                 r.cut_left(8.0);
                 ui.picture(&IconRef::File(path.clone()), r.cut_left(28.0).center(26.0, 26.0));
                 r.cut_left(10.0);
-                ui.text(name, r, 12.5, 400, c.text);
+                ui.text(name, r, ty::SMALL, 400, c.text);
             }
         }
     }
     // The list takes a moment after the start.
     if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), ty::BODY, 600, c.dim);
     }
     for row in listed(st).chunks(COLS) {
         for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
@@ -140,13 +140,13 @@ fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut foot = a.cut_bottom(20.0);
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
-        let w = ui.p.measure(key, 11.0, 600) + 12.0;
+        let w = ui.p.measure(key, ty::CAPTION, 600) + 12.0;
         let k = foot.cut_left(w);
-        ui.p.fill(k, 6.0, c.track);
-        ui.center(key, k, 11.0, 600, c.dim);
+        ui.p.fill(k, round::TINY, c.track);
+        ui.center(key, k, ty::CAPTION, 600, c.dim);
         foot.cut_left(7.0);
-        let w = ui.p.measure(what, 11.5, 400) + 18.0;
-        ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
+        let w = ui.p.measure(what, ty::CAPTION, 400) + 18.0;
+        ui.text(what, foot.cut_left(w), ty::CAPTION, 400, c.faint);
     }
     a.cut_bottom(12.0);
     let mut side = a.cut_right(a.w * 0.4);
@@ -159,9 +159,9 @@ fn results(ui: &mut Ui, mut a: Rect) {
         let r = a.cut_top(ROW);
         let q = r.inset(0.0, 1.5);
         if i == st.selected {
-            ui.out.ring = Some((q, 13.0));
+            ui.out.ring = Some((q, round::CONTROL));
         }
-        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
+        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), round::CONTROL, Act::Result(i));
         s.role = Role::Radio(i == st.selected);
         s.alt = match (&h.act, &h.icon) {
             (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
@@ -171,14 +171,14 @@ fn results(ui: &mut Ui, mut a: Rect) {
         let mut r = q.inset(10.0, 0.0);
         ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
         r.cut_left(12.0);
-        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
-        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
+        let w = ui.p.measure(h.kind, ty::CAPTION, 400) + 4.0;
+        ui.right(h.kind, r.cut_right(w), ty::CAPTION, 400, c.faint);
         r.cut_right(8.0);
         if h.sub.is_empty() {
-            ui.text(&h.title, r, 13.5, 600, c.text);
+            ui.text(&h.title, r, ty::BODY, 600, c.text);
         } else {
-            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
-            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
+            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), ty::BODY, 600, c.text);
+            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), ty::CAPTION, 400, c.dim);
         }
     }
     let Some(h) = st.results.get(st.selected) else { return };
@@ -191,8 +191,8 @@ fn results(ui: &mut Ui, mut a: Rect) {
         i => ui.picture(i, pic.center(58.0, 58.0)),
     }
     side.cut_top(10.0);
-    ui.center(&h.title, side.cut_top(24.0), 16.0, 600, c.text);
-    ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(20.0), 12.0, 400, c.dim);
+    ui.center(&h.title, side.cut_top(24.0), ty::HEAD, 600, c.text);
+    ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(20.0), ty::SMALL, 400, c.dim);
     side.cut_top(12.0);
     ui.button(side.cut_top(36.0), None, tr("Open"), Kind::Primary, Act::Result(st.selected));
     for (gl, l, act) in &h.more {
@@ -202,10 +202,10 @@ fn results(ui: &mut Ui, mut a: Rect) {
         side.cut_top(2.0);
         let mut r = side.cut_top(32.0);
         let bad = *gl == g::DELETE;
-        ui.spot(r, l, 10.0, act.clone());
+        ui.spot(r, l, round::SMALL, act.clone());
         r.cut_left(10.0);
         ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
-        ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+        ui.text(l, r, ty::BODY, 400, if bad { c.bad } else { c.text });
     }
 }

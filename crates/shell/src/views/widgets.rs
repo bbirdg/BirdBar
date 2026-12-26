@@ -4,7 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::Island;
 use smooth_core::date::span;
-use smooth_core::i18n::{capital, tr, weekday, weekday_short};
+use smooth_core::i18n::{capital, tr, weekday, weekday_short, whole};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
 use smooth_platform::wins::Win;
@@ -44,9 +44,9 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
-    let w = ui.p.measure(right, 12.5, 400) + 4.0;
-    ui.right(right, h.cut_right(w), 12.5, 400, ui.c.dim);
-    ui.text(s, h, 15.0, 600, ui.c.text);
+    let w = ui.p.measure(right, ty::SMALL, 400) + 4.0;
+    ui.right(right, h.cut_right(w), ty::SMALL, 400, ui.c.dim);
+    ui.text(s, h, ty::HEAD, 600, ui.c.text);
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
@@ -78,7 +78,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             a.cut_top(12.0);
             ui.card(r);
             r = r.inset(14.0, 12.0);
-            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), 26.0, 600, c.text);
+            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), ty::HERO, 600, c.text);
             let mut h: Vec<f32> = st.cpu.iter().copied().collect();
             while h.len() < 60 {
                 h.insert(0, 0.0);
@@ -99,12 +99,12 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 }
                 ui.p.chart(r.inset(12.0, 16.0), &h, 2.0, col, k == 0);
             }
-            ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), 10.5, 400, c.faint);
+            ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), ty::CAPTION, 400, c.faint);
             for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.good)]) {
                 ui.card(r);
                 ui.p.circle(r.x + 17.0, r.y + 21.0, 4.0, col);
-                ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), 12.0, 400, c.dim);
-                ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, c.text);
+                ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), ty::SMALL, 400, c.dim);
+                ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), ty::HEAD, 600, c.text);
             }
         }
         Island::Disk => {
@@ -114,15 +114,15 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let r = a.cut_top(72.0).inset(0.0, 4.0);
                 ui.card(r);
                 let mut q = r.inset(14.0, 11.0);
-                let name = if d.label.is_empty() { format!("{} {}:", tr("Disk"), d.letter) } else { format!("{} ({}:)", d.label, d.letter) };
+                let name = if d.label.is_empty() { format!("{} {}", tr("Disk"), whole(format!("({}:)", d.letter))) } else { format!("{} ({}:)", d.label, d.letter) };
                 let mut t = q.cut_top(20.0);
-                ui.right(&format!("{} {} · {} {}", percent(d.busy), tr("active"), bytes(d.free), tr("free")), t.cut_right(180.0), 12.0, 400, c.dim);
-                ui.text(&name, t, 13.0, 600, c.text);
+                ui.right(&format!("{} {} · {} {}", percent(d.busy), tr("active"), bytes(d.free), tr("free")), t.cut_right(180.0), ty::SMALL, 400, c.dim);
+                ui.text(&name, t, ty::BODY, 600, c.text);
                 let b = rect(q.x, q.bottom() - 10.0, q.w, 7.0);
                 let v = 1.0 - d.free as f32 / d.total.max(1) as f32;
                 ui.p.fill(b, 3.5, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
-                ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
+                ui.spot(r, &name, round::CARD, Act::Url(format!("{}:\\", d.letter)));
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
@@ -142,10 +142,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
             for (n, t) in rest.iter().enumerate() {
                 let r = rect(12.0 + (n % 5) as f32 * 84.0, 12.0 + (n / 5) as f32 * 86.0, 84.0, 86.0).inset(2.0, 2.0);
                 let name = st.app_name(&t.id);
-                let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
+                let s = ui.spot(r, &name, round::CONTROL, Act::App(t.id.clone()));
                 s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
                 ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
-                ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
+                ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), ty::CAPTION, 400, c.text);
                 if !t.windows.is_empty() {
                     let col = if st.alert(t) { c.warn } else { c.accent };
                     ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
@@ -165,8 +165,8 @@ fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
     let ring = q.cut_left(56.0);
     ui.p.ring(ring.cx(), ring.cy(), 24.0, 6.0, v, load_color(&c, v), c.track);
     q.cut_left(16.0);
-    ui.text(&percent(v), rect(q.x, q.cy() - 25.0, q.w, 32.0), 26.0, 600, c.text);
-    ui.text(what, rect(q.x, q.cy() + 7.0, q.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&percent(v), rect(q.x, q.cy() - 25.0, q.w, 32.0), ty::HERO, 600, c.text);
+    ui.text(what, rect(q.x, q.cy() + 7.0, q.w, 18.0), ty::SMALL, 400, c.dim);
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.
@@ -181,14 +181,14 @@ fn share(v: f32) -> String {
 }
 fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     let (st, c) = (ui.st, ui.c);
-    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
+    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), ty::SMALL, 600, c.dim);
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
         let mut r = a.cut_top(38.0);
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), 12.5, 600, c.text);
-        ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
+        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), ty::SMALL, 600, c.text);
+        ui.text(&st.app_name(&p.exe), r, ty::BODY, 400, c.text);
     }
 }
 
@@ -199,15 +199,15 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     let mut h = a.cut_top(64.0);
     ui.p.text(sky_glyph(w.sky, w.day), h.cut_left(60.0), Ui::style(42.0, 400, c.text, smooth_compose::Align::Left));
     h.cut_left(8.0);
-    ui.text(&degrees(st, w.temp), h.cut_left(84.0), 38.0, 600, c.text);
-    ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), 15.0, 600, c.text);
-    ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&degrees(st, w.temp), h.cut_left(84.0), ty::HERO, 600, c.text);
+    ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), ty::HEAD, 600, c.text);
+    ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), ty::SMALL, 400, c.dim);
     a.cut_top(8.0);
     let row = a.cut_top(24.0).columns(3, 4.0);
     for (r, (l, v)) in row.into_iter().zip([(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} km/h", w.wind)), (tr("Humidity"), format!("{:.0}%", w.humidity))]) {
-        let lw = ui.p.measure(l, 12.0, 400) + 5.0;
-        ui.text(l, r, 12.0, 400, c.faint);
-        ui.text(&v, rect(r.x + lw, r.y, r.w - lw, r.h), 12.0, 600, c.dim);
+        let lw = ui.p.measure(l, ty::SMALL, 400) + 5.0;
+        ui.text(l, r, ty::SMALL, 400, c.faint);
+        ui.text(&v, rect(r.x + lw, r.y, r.w - lw, r.h), ty::SMALL, 600, c.dim);
     }
     a.cut_top(10.0);
     let hours = a.cut_top(92.0);
@@ -215,18 +215,18 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     for (r, (h, t, s, rain)) in hours.inset(8.0, 8.0).columns(7, 0.0).into_iter().zip(w.hours.iter().step_by(2)) {
         ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), 10.8, 400, c.faint);
         ui.p.text(sky_glyph(*s, (6..21).contains(h)), rect(r.x, r.y + 18.0, r.w, 24.0), Ui::style(17.0, 400, c.text, smooth_compose::Align::Center));
-        ui.center(&degrees(st, *t), rect(r.x, r.y + 43.0, r.w, 18.0), 13.0, 600, c.text);
-        ui.center(&if *rain >= 10.0 { format!("{rain:.0}%") } else { String::new() }, rect(r.x, r.y + 61.0, r.w, 14.0), 10.5, 400, c.accent);
+        ui.center(&degrees(st, *t), rect(r.x, r.y + 43.0, r.w, 18.0), ty::BODY, 600, c.text);
+        ui.center(&if *rain >= 10.0 { format!("{rain:.0}%") } else { String::new() }, rect(r.x, r.y + 61.0, r.w, 14.0), ty::CAPTION, 400, c.accent);
     }
     a.cut_top(10.0);
     let (lo, hi) = w.days.iter().take(5).fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d.1), m.1.max(d.2)));
     for (n, (d, l, h, s)) in w.days.iter().take(5).enumerate() {
         let mut r = a.cut_top(27.0);
         let name = if n == 0 { tr("Today").to_string() } else { capital(weekday(d.weekday())) };
-        ui.text(&name, r.cut_left(108.0), 13.0, 400, c.text);
+        ui.text(&name, r.cut_left(108.0), ty::BODY, 400, c.text);
         ui.p.text(sky_glyph(*s, true), r.cut_left(34.0), Ui::style(15.0, 400, c.text, smooth_compose::Align::Center));
-        ui.right(&degrees(st, *l), r.cut_left(38.0), 12.5, 400, c.dim);
-        ui.right(&degrees(st, *h), r.cut_right(36.0), 12.5, 600, c.text);
+        ui.right(&degrees(st, *l), r.cut_left(38.0), ty::SMALL, 400, c.dim);
+        ui.right(&degrees(st, *h), r.cut_right(36.0), ty::SMALL, 600, c.text);
         let b = rect(r.x + 10.0, r.cy() - 2.5, r.w - 14.0, 5.0);
         let k = (hi - lo).max(1.0);
         ui.p.fill(b, 2.5, c.track);
@@ -263,10 +263,10 @@ fn screen(ui: &mut Ui, mut a: Rect) {
         -1 => tr("Yesterday").to_string(),
         _ => smooth_core::i18n::long_date(day),
     };
-    ui.text(tr("Screen time"), h, 15.0, 600, c.text);
+    ui.text(tr("Screen time"), h, ty::HEAD, 600, c.text);
     let mut t = a.cut_top(60.0);
-    ui.text(&span(st.screen.total(day)), rect(t.x, t.y, t.w, 34.0), 28.0, 600, c.text);
-    ui.text(&name, rect(t.x, t.y + 35.0, t.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&span(st.screen.total(day)), rect(t.x, t.y, t.w, 34.0), ty::HERO, 600, c.text);
+    ui.text(&name, rect(t.x, t.y + 35.0, t.w, 18.0), ty::SMALL, 400, c.dim);
     t = a.cut_top(118.0);
     a.cut_top(8.0);
     let first = day.week_start(st.cfg.general.week_starts_monday);
@@ -275,7 +275,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     for (d, r) in week.into_iter().zip(t.columns(7, 8.0)) {
         let v = st.screen.total(d) as f32 / max;
         let bar = rect(r.x + 4.0, r.y, r.w - 8.0, r.h - 24.0);
-        ui.p.fill(bar, 8.0, c.card);
+        ui.p.fill(bar, round::TINY, c.card);
         let q = rect(bar.x, bar.bottom() - (bar.h * v).max(if v > 0.0 { 8.0 } else { 0.0 }), bar.w, (bar.h * v).max(8.0));
         if v > 0.0 {
             ui.p.fill(q, 8.0, if d == day { c.accent } else { c.accent.alpha(0.38) });
@@ -288,19 +288,19 @@ fn screen(ui: &mut Ui, mut a: Rect) {
             if d == day { c.text } else { c.faint },
         );
         if d <= today {
-            ui.spot(r, &format!("{}: {}", weekday(d.weekday()), span(st.screen.total(d))), 9.0, Act::ScreenDay(d.days() - today.days())).role = Role::Radio(d == day);
+            ui.spot(r, &format!("{}: {}", weekday(d.weekday()), span(st.screen.total(d))), round::SMALL, Act::ScreenDay(d.days() - today.days())).role = Role::Radio(d == day);
         }
     }
     let top = st.screen.top(day, 6);
     if top.is_empty() {
-        ui.text(tr("Nothing recorded that day"), a.cut_top(38.0), 13.0, 400, c.faint);
+        ui.text(tr("Nothing recorded that day"), a.cut_top(38.0), ty::BODY, 400, c.faint);
     }
     for (id, s) in top {
         let mut r = a.cut_top(38.0);
         ui.picture(&IconRef::App(id.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&span(s), r.cut_right(74.0), 12.5, 600, c.text);
-        ui.text(&st.app_name(&id), r, 13.0, 400, c.text);
+        ui.right(&span(s), r.cut_right(74.0), ty::SMALL, 600, c.text);
+        ui.text(&st.app_name(&id), r, ty::BODY, 400, c.text);
     }
 }
 
@@ -325,7 +325,9 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let keys = area.cut_bottom(TRANSPORT).offset(0.0, -10.0);
         let cmd = |b| Cmd::Preview(p.key, b);
         let toggle = if p.playing { Button::Pause } else { Button::Play };
-        super::home::transport_keys(ui, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)));
+        ui.upright(keys, |ui, keys| {
+            super::home::transport_keys(ui, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)))
+        });
     }
     let rows = list.len().div_ceil(4).max(1);
     let step = ((area.h - 20.0) / rows as f32).min(176.0);
@@ -333,9 +335,9 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let r = rect(13.0 + (n % 4) as f32 * 236.0, 13.0 + (n / 4) as f32 * step, PREVIEW.0, step - 6.0);
         let on = w.hwnd == st.active;
         if on {
-            ui.p.fill(r, 15.0, c.accent.alpha(0.18));
+            ui.p.fill(r, round::CONTROL, c.accent.alpha(0.18));
         }
-        ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
+        ui.spot(r, &w.title, round::CONTROL, Act::Window(w.hwnd)).role = Role::Radio(on);
         preview(ui, w, r, true, player);
     }
 }
@@ -346,12 +348,12 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
     if closes {
         ui.icon_button(x.center(24.0, 24.0), g::CLOSE, &format!("{} {}", tr("Close"), w.title), Act::CloseWindow(w.hwnd));
     }
-    ui.text(&w.title, h, 12.0, 400, ui.c.text);
+    ui.text(&w.title, h, ty::SMALL, 400, ui.c.text);
     let shot = rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0);
     if shot.h <= 0.0 {
         return;
     }
-    ui.p.fill(shot, 9.0, ui.c.card);
+    ui.p.fill(shot, round::SMALL, ui.c.card);
     if !w.minimized {
         ui.out.thumbs.push((w.hwnd, shot));
     } else if let Some(id) = ui.st.owner.get(&w.hwnd) {
@@ -359,8 +361,8 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
             if shot.h > 24.0 && p.app.eq_ignore_ascii_case(&t.app) {
                 let side = (shot.h - 16.0).min(104.0);
                 let tint = music_color(ui.st);
-                ui.p.fill_gradient(shot, 9.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.08))], true);
-                ui.p.image(&cover.1, shot.center(side, side), 10.0, 1.0);
+                ui.p.fill_gradient(shot, round::SMALL, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.08))], true);
+                ui.p.image(&cover.1, shot.center(side, side), round::SMALL, 1.0);
                 return;
             }
         }
@@ -378,11 +380,11 @@ pub fn body(ui: &mut Ui, w: &What) {
         for (p, r) in row.iter().zip(a.cut_top(88.0).columns(3, 8.0)) {
             let r = rect(r.x, r.y, r.w, r.h - 8.0);
             match st.icon(&format!("wall:{p}")) {
-                Some(b) => ui.p.image(&b, r, 12.0, 1.0),
-                None => ui.p.fill(r, 12.0, ui.c.card),
+                Some(b) => ui.p.image(&b, r, round::CONTROL, 1.0),
+                None => ui.p.fill(r, round::CONTROL, ui.c.card),
             }
             let name = smooth_platform::util::file_stem(p);
-            ui.spot(r, &name, 12.0, Act::Wallpaper(p.clone()));
+            ui.spot(r, &name, round::CONTROL, Act::Wallpaper(p.clone()));
         }
     }
 }
@@ -392,7 +394,7 @@ mod tests {
     use super::*;
 
     fn example() -> State {
-        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None });
         st.owner.insert(1, "Player".into());
         st.wins.push(Win { hwnd: 1, title: "Other.exe".into(), aumid: "Player.Id".into(), exe: r"C:\Apps\Player.exe".into(), pid: 1, minimized: false, monitor: 1 });
         for (key, app) in [(1, "Other.exe"), (2, "player.EXE")] {

@@ -156,8 +156,8 @@ impl Palette {
             Self {
                 dark,
                 text: rgb(0xf6f6f8),
-                dim: Color::WHITE.alpha(0.66),
-                faint: Color::WHITE.alpha(0.42),
+                dim: Color::WHITE.alpha(0.76),
+                faint: Color::WHITE.alpha(0.6),
                 card: Color::WHITE.alpha(0.065),
                 track: Color::WHITE.alpha(0.12),
                 well: Color::WHITE.alpha(0.065),
@@ -184,8 +184,8 @@ impl Palette {
             Self {
                 dark,
                 text: rgb(0x16161a),
-                dim: Color::BLACK.alpha(0.62),
-                faint: Color::BLACK.alpha(0.44),
+                dim: Color::BLACK.alpha(0.72),
+                faint: Color::BLACK.alpha(0.6),
                 card: Color::WHITE.alpha(0.46),
                 track: Color::BLACK.alpha(0.08),
                 well: Color::BLACK.alpha(0.055),
@@ -197,9 +197,9 @@ impl Palette {
                 tint: (base.alpha(strength), base.mix(Color::from_hsl(h, 0.35, 0.9), 0.6).alpha((strength + 0.06).min(0.97))),
                 solid: Color::from_hsl(h, 0.16, 0.95),
                 rim: Color::WHITE.alpha(0.7),
-                good: rgb(0x16a34a),
-                warn: rgb(0xb45309),
-                bad: rgb(0xdc2626),
+                good: rgb(0x147a3a),
+                warn: rgb(0xa64b07),
+                bad: rgb(0xc81e1e),
             }
         }
     }
@@ -208,6 +208,23 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 4.5 to 1 is what small text needs (WCAG 2.2 AA), on the glass and on the cards that lie on it.
+    #[test]
+    fn everything_written_can_be_read() {
+        let over = |top: Color, below: Color| below.mix(Color { a: 1.0, ..top }, top.a);
+        for dark in [true, false] {
+            for accent in [0x3ea0ff, 0xffa51f, 0xf472b6, 0x4ade80] {
+                let p = Palette::new(dark, rgb(accent), 0.62);
+                for ground in [p.solid, over(p.card, p.solid)] {
+                    for (name, c) in [("text", p.text), ("dim", p.dim), ("faint", p.faint), ("good", p.good), ("warn", p.warn), ("bad", p.bad)] {
+                        let k = over(c, ground).contrast(ground);
+                        assert!(k >= 4.5, "{name} on {}: {k:.2}", if dark { "dark" } else { "light" });
+                    }
+                }
+                assert!(p.on_accent.contrast(p.accent) >= 4.5, "on the accent {accent:x}");
+            }
+        }
+    }
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

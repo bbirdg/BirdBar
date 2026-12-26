@@ -32,24 +32,27 @@ pub fn draw(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(TOP);
     let sorts: Vec<_> = Sort::ALL.iter().map(|s| (sort_name(*s).to_string(), *s == st.sort, Act::Sort(*s))).collect();
-    let w: f32 = sorts.iter().map(|s| ui.p.measure(&s.0, 12.5, 600) + 26.0).fold(0.0, f32::max) * sorts.len() as f32;
+    let w: f32 = sorts.iter().map(|s| ui.p.measure(&s.0, ty::SMALL, 600) + 26.0).fold(0.0, f32::max) * sorts.len() as f32;
     ui.segments(top.cut_right(w.min(top.w * 0.55)), &sorts);
     top.cut_right(10.0);
-    ui.field(top, Field::Clips, tr("Search what you copied"), Some(g::SEARCH), 15.0);
+    ui.field(top, Field::Clips, tr("Search what you copied"), Some(g::SEARCH), ty::HEAD);
     a.cut_top(12.0);
 
     let mut foot = a.cut_bottom(20.0);
     a.cut_bottom(12.0);
-    let n = plural(st.clips.len() as u64, "item", "items", ["rzecz", "rzeczy", "rzeczy"]);
-    let w = ui.p.measure(&n, 11.5, 400) + 4.0;
-    ui.right(&n, foot.cut_right(w), 11.5, 400, c.faint);
-    for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {
-        let k = foot.cut_left(ui.p.measure(key, 11.0, 600) + 12.0);
-        ui.p.fill(k, 6.0, c.track);
-        ui.center(key, k, 11.0, 600, c.dim);
+    let none = st.clips.is_empty();
+    let n = plural(st.clips.len() as u64, "item", "items", ["rzecz", "rzeczy", "rzeczy"], ["عنصر واحد", "عنصران", "عناصر", "عنصرًا"]);
+    let w = ui.p.measure(&n, ty::CAPTION, 400) + 4.0;
+    if !none {
+        ui.right(&n, foot.cut_right(w), ty::CAPTION, 400, c.faint);
+    }
+    for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Pin")), ("Del", tr("Delete")), ("Esc", tr("Close"))].into_iter().filter(|k| !none || k.0 == "Esc") {
+        let k = foot.cut_left(ui.p.measure(key, ty::CAPTION, 600) + 12.0);
+        ui.p.fill(k, round::TINY, c.track);
+        ui.center(key, k, ty::CAPTION, 600, c.dim);
         foot.cut_left(7.0);
-        let w = ui.p.measure(what, 11.5, 400) + 18.0;
-        ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
+        let w = ui.p.measure(what, ty::CAPTION, 400) + 18.0;
+        ui.text(what, foot.cut_left(w), ty::CAPTION, 400, c.faint);
     }
 
     if st.clips.is_empty() {
@@ -105,7 +108,7 @@ pub fn body(ui: &mut Ui) {
     let pins = pins(st);
     for (n, id) in st.clips.iter().enumerate() {
         if pins > 0 && (n == 0 || n == pins) {
-            ui.text(if n == 0 { tr("Kept") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0), 12.0, 600, c.faint);
+            ui.text(if n == 0 { tr("Pinned") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0), ty::SMALL, 600, c.faint);
         }
         let r = a.cut_top(ROW);
         if let Some(i) = st.stash.get(*id) {
@@ -142,7 +145,7 @@ fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     }
     ui.text(&title(i), rect(r.x, r.y + 8.0, r.w, 20.0), 13.0, if matches!(i.kind, StashKind::Text(_)) { 400 } else { 600 }, c.text);
     let sub = [ago(i.at), about(i)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-    ui.text(&sub, rect(r.x, r.y + 28.0, r.w, 17.0), 11.5, 400, c.dim);
+    ui.text(&sub, rect(r.x, r.y + 28.0, r.w, 17.0), ty::CAPTION, 400, c.dim);
 }
 fn cell(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     let c = ui.c;
@@ -156,14 +159,14 @@ fn cell(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     tile(ui, i, a, 11.0);
     if i.pinned {
         let b = rect(a.right() - 25.0, a.y + 5.0, 20.0, 20.0);
-        ui.p.fill(b, 10.0, c.accent);
+        ui.p.fill(b, round::SMALL, c.accent);
         ui.p.icon(g::PIN, b, 10.0, c.on_accent);
     }
     let when = ago(i.at);
-    let w = ui.p.measure(&when, 11.0, 400) + 3.0;
+    let w = ui.p.measure(&when, ty::CAPTION, 400) + 3.0;
     let mut line = line.inset(4.0, 0.0);
-    ui.right(&when, line.cut_right(w), 11.0, 400, c.faint);
-    ui.text(&title(i), line, 11.5, 400, c.dim);
+    ui.right(&when, line.cut_right(w), ty::CAPTION, 400, c.faint);
+    ui.text(&title(i), line, ty::CAPTION, 400, c.dim);
 }
 
 fn base(path: &str) -> &str {
@@ -191,9 +194,9 @@ pub fn title(i: &StashItem) -> String {
 /// A few words more.
 pub fn about(i: &StashItem) -> String {
     match &i.kind {
-        StashKind::Image(_) => i.picture.map_or(String::new(), |p| format!("{} × {}", p.w, p.h)),
+        StashKind::Image(_) => i.picture.map_or(String::new(), |p| smooth_core::i18n::whole(format!("{} × {}", p.w, p.h))),
         StashKind::Text(t) => match t.chars().filter(|c| !c.is_whitespace()).count() {
-            n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters", ["znak", "znaki", "znaków"]),
+            n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters", ["znak", "znaki", "znaków"], ["حرف واحد", "حرفان", "أحرف", "حرفًا"]),
             _ => String::new(),
         },
         StashKind::Files(f) => f.first().and_then(|f| f.rsplit_once(['\\', '/'])).map(|(dir, _)| base(dir).to_string()).unwrap_or_default(),
@@ -243,7 +246,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         StashKind::Files(f) => more.extend(f.first().map(|f| (g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())))),
         StashKind::Text(_) => more.extend(i.link().map(|l| (g::GLOBE, tr("Open link"), Act::Url(l.into())))),
     }
-    more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Keep"), Act::StashPin(i.id)) });
+    more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Pin"), Act::StashPin(i.id)) });
     more.push((g::DELETE, tr("Delete"), Act::StashDelete(i.id)));
     for (glyph, label, act) in more.into_iter().rev() {
         ui.icon_button(row.cut_right(36.0).center(34.0, 34.0), glyph, label, act).tip = Some(label.into());
@@ -257,9 +260,9 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         facts.push(bytes(p.bytes));
     }
     facts.retain(|f| !f.is_empty());
-    ui.center(&facts.join(" · "), a.cut_bottom(18.0), 11.5, 400, c.dim);
+    ui.center(&facts.join(" · "), a.cut_bottom(18.0), ty::CAPTION, 400, c.dim);
     if !matches!(i.kind, StashKind::Text(_)) {
-        ui.center(&title(i), a.cut_bottom(22.0), 14.0, 600, c.text);
+        ui.center(&title(i), a.cut_bottom(22.0), ty::HEAD, 600, c.text);
     }
     a.cut_bottom(8.0);
 
@@ -275,34 +278,34 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     match &i.kind {
         StashKind::Text(t) => match i.color() {
             Some(col) => {
-                ui.p.fill(a, 12.0, col);
+                ui.p.fill(a, round::CONTROL, col);
                 let ink = if col.luminance() > 0.4 { smooth_core::color::Color::BLACK } else { smooth_core::color::Color::WHITE };
-                ui.center(t.trim(), a, 22.0, 600, ink);
+                ui.center(t.trim(), a, ty::TITLE, 600, ink);
             }
             None if i.link().is_some() => {
                 let (t, w) = (t.trim(), a.w - 24.0);
-                let h = ui.p.height(t, 12.5, 400, w).min(120.0);
+                let h = ui.p.height(t, ty::SMALL, 400, w).min(120.0);
                 let mut a = a.center(w, 72.0 + 16.0 + 24.0 + 4.0 + h);
                 tile(ui, i, a.cut_top(72.0).center(72.0, 72.0), 20.0);
                 a.cut_top(16.0);
                 let site = title(i);
-                ui.center(site.split(['/', '?', '#']).next().unwrap_or(&site), a.cut_top(24.0), 17.0, 600, c.text);
+                ui.center(site.split(['/', '?', '#']).next().unwrap_or(&site), a.cut_top(24.0), ty::TITLE, 600, c.text);
                 a.cut_top(4.0);
                 ui.p.clip(a);
-                ui.p.text(t, a, TextStyle { size: 12.5, weight: 400, align: Align::Center, color: c.accent, wrap: true });
+                ui.p.text(t, a, TextStyle { size: ty::SMALL, weight: 400, align: Align::Center, color: c.accent, wrap: true });
                 ui.p.unclip();
             }
             // A few words get the whole place.
             None if t.trim().chars().count() <= 90 && t.trim().lines().count() <= 3 => {
                 let (t, w) = (t.trim(), a.w - 24.0);
-                let h = ui.p.height(t, 19.0, 400, w).min(a.h);
-                ui.p.text(t, a.center(w, h + 2.0), TextStyle { size: 19.0, weight: 400, align: Align::Center, color: c.text, wrap: true });
+                let h = ui.p.height(t, ty::TITLE, 400, w).min(a.h);
+                ui.p.text(t, a.center(w, h + 2.0), TextStyle { size: ty::TITLE, weight: 400, align: Align::Center, color: c.text, wrap: true });
             }
             None => {
                 let a = a.inset(3.0, 2.0);
                 let t: String = t.trim_matches(['\r', '\n']).replace('\t', "    ").chars().take(1600).collect();
                 ui.p.clip(a);
-                ui.p.text(&t, a, TextStyle { size: 13.0, weight: 400, align: Align::Left, color: c.text, wrap: true });
+                ui.p.text(&t, a, TextStyle { size: ty::BODY, weight: 400, align: Align::Left, color: c.text, wrap: true });
                 ui.p.unclip();
             }
         },
@@ -314,7 +317,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
                 let mut r = a.cut_top(30.0);
                 ui.picture(&IconRef::File(f.clone()), r.cut_left(24.0).center(22.0, 22.0));
                 r.cut_left(9.0);
-                ui.text(base(f), r, 12.5, 400, c.text);
+                ui.text(base(f), r, ty::SMALL, 400, c.text);
             }
         }
         _ => tile(ui, i, a.center(96.0, 96.0), 22.0),
@@ -349,19 +352,19 @@ pub fn shot(ui: &mut Ui) {
     let mut a = ui.p.area().inset(SHOT_PAD, SHOT_PAD);
     let mut foot = a.cut_bottom(SHOT_FOOT);
     a.cut_bottom(8.0);
-    ui.p.fill(a, 18.0, c.well);
+    ui.p.fill(a, round::CARD, c.well);
     if let Some(b) = st.icon(&format!("{BIG}{p}")) {
         let (w, h) = (b.w as f32, b.h as f32);
         let k = (a.w / w).min(a.h / h).min(2.0);
         let r = a.center(w * k, h * k);
         ui.p.image(&b, r, if r.h > a.h - 2.0 && r.w > a.w - 2.0 { 18.0 } else { 6.0 }, 1.0);
     }
-    let s = ui.spot(a, &format!("{}: {}", tr("Screenshot"), tr("Draw on it")), 18.0, Act::Edit(p.into()));
+    let s = ui.spot(a, &format!("{}: {}", tr("Screenshot"), tr("Draw on it")), round::CARD, Act::Edit(p.into()));
     s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
     s.take = Some(i.id);
     // Light over it would only dull the picture.
     s.glow = None;
-    let keep = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Keep")) };
+    let keep = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Pin")) };
     for (glyph, label, act) in [
         (g::DELETE, tr("Delete"), Act::StashDelete(i.id)),
         (keep.0, keep.1, Act::StashPin(i.id)),
@@ -372,6 +375,6 @@ pub fn shot(ui: &mut Ui) {
     }
     foot.cut_left(8.0);
     foot.cut_right(4.0);
-    ui.text(tr("Drag it anywhere"), rect(foot.x, foot.y + 3.0, foot.w, 19.0), 13.0, 600, c.text);
-    ui.text(&about(i), rect(foot.x, foot.y + 21.0, foot.w, 16.0), 11.5, 400, c.dim);
+    ui.text(tr("Drag it anywhere"), rect(foot.x, foot.y + 3.0, foot.w, 19.0), ty::BODY, 600, c.text);
+    ui.text(&about(i), rect(foot.x, foot.y + 21.0, foot.w, 16.0), ty::CAPTION, 400, c.dim);
 }

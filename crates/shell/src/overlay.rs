@@ -138,6 +138,7 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
+    dimmed: bool,
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
@@ -204,6 +205,7 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             bars,
+            dimmed: false,
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
@@ -348,9 +350,6 @@ impl Overlay {
                             self.bars.Children()?.Remove(&c.visual)?;
                             self.bars.Children()?.InsertAtTop(&c.visual)?;
                         }
-                    }
-                    if *i == Island::Apps {
-                        s.page.turn(&cx, panel.as_ref().is_some_and(|p| p.what == What::Start))?;
                     }
                     self.bar.push((*i, s));
                 }
@@ -710,6 +709,14 @@ impl Overlay {
             self.mask(st);
         }
     }
+    /// Step back from the window in use, so that both can be read; come forward at once.
+    pub fn dim(&mut self, on: bool, motion: Motion) {
+        const BACK: f32 = 0.42;
+        if std::mem::replace(&mut self.dimmed, on) != on {
+            let (to, time) = if on { (BACK, motion.content_in() * 2) } else { (1.0, motion.content_in()) };
+            let _ = smooth_compose::glass::fade(&self.bars, None, to, time, Duration::ZERO);
+        }
+    }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {
         let time = motion.bloom();
@@ -870,7 +877,7 @@ mod tests {
     use super::*;
     #[test]
     fn floating_panels_leave_their_islands_in_place() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None };
         let mut st = State::new(Default::default(), look);
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;

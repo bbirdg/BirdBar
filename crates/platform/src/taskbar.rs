@@ -126,10 +126,12 @@ fn restore_others() {
         let _ = std::fs::remove_file(note_of_others());
     }
 }
-/// Explorer reads its settings again when it hears this.
+/// Explorer reads its settings again when its taskbar hears this. Telling every window, as is the custom, means waiting for each of them.
 fn tell_explorer() {
-    unsafe {
-        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("TraySettings").as_ptr() as isize), SMTO_ABORTIFHUNG, 1000, None);
+    if let Some(h) = explorer_bars().first() {
+        unsafe {
+            SendMessageTimeoutW(*h, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("TraySettings").as_ptr() as isize), SMTO_ABORTIFHUNG, 1000, None);
+        }
     }
 }
 

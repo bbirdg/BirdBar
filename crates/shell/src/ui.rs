@@ -1,6 +1,7 @@
 //! The controls. A view is a function that draws itself and says what can be clicked;
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
+use smooth_compose::painter::reads_left;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
 use smooth_core::{rect, Rect};
@@ -118,6 +119,8 @@ pub struct Spot {
     pub take: Option<u64>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
+    /// A slider that grows to the left.
+    pub flip: bool,
 }
 
 /// A picture that keeps its identity between redraws, so it can glide to its new place.
@@ -137,8 +140,13 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
-    /// The mark of Start.
-    Mark,
+    /// The mark of Start, and whether Start is open.
+    Mark(bool),
+}
+impl Drawn {
+    pub fn is_mark(&self) -> bool {
+        matches!(self, Drawn::Mark(_))
+    }
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -146,7 +154,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
-            (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Mark(a), Drawn::Mark(b)) => a == b,
             _ => false,
         }
     }
@@ -168,6 +176,22 @@ pub struct Out {
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
+}
+
+impl Out {
+    /// Everything is where it was in a mirror `w` wide.
+    pub fn mirror(&mut self, w: f32) {
+        let turn = |r: &mut Rect| r.x = w - r.right();
+        self.spots.iter_mut().for_each(|s| turn(&mut s.r));
+        self.sprites.iter_mut().for_each(|s| turn(&mut s.r));
+        self.thumbs.iter_mut().for_each(|t| turn(&mut t.1));
+        self.edits.iter_mut().for_each(|e| turn(&mut e.1));
+        self.caret.iter_mut().for_each(turn);
+        self.body.iter_mut().for_each(|b| turn(&mut b.0));
+        self.ring.iter_mut().for_each(|r| turn(&mut r.0));
+        self.wave.iter_mut().for_each(|x| turn(&mut x.0));
+        self.marquee.iter_mut().for_each(|m| turn(&mut m.0));
+    }
 }
 
 pub struct Ui<'a, 'p> {
@@ -218,7 +242,21 @@ impl<'a, 'p> Ui<'a, 'p> {
         h
     }
     pub fn card(&self, r: Rect) {
-        self.p.fill(r, 16.0, self.c.card);
+        self.p.fill(r, round::CARD, self.c.card);
+    }
+    /// Draw something that looks the same in every language, like the keys of a player.
+    pub fn upright(&mut self, r: Rect, draw: impl FnOnce(&mut Self, Rect)) {
+        if !self.p.flip {
+            return draw(self, r);
+        }
+        let from = self.out.spots.len();
+        let r = self.p.mirror(r);
+        self.p.flip = false;
+        draw(self, r);
+        self.p.flip = true;
+        for s in &mut self.out.spots[from..] {
+            s.r = self.p.mirror(s.r);
+        }
     }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
@@ -235,6 +273,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             drag: None,
             take: None,
             pic: None,
+            flip: self.p.flip,
         });
         self.out.spots.last_mut().unwrap()
     }
@@ -242,24 +281,28 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.p.icon(glyph, r, 15.0, self.c.dim);
         self.spot(r, label, r.h / 2.0, act)
     }
+    /// Room for a button, whatever language is on it.
+    pub fn button_width(&self, glyph: Option<char>, label: &str) -> f32 {
+        self.p.measure(label, ty::BODY, 600).ceil() + if glyph.is_some() { 48.0 } else { 26.0 }
+    }
     pub fn button(&mut self, r: Rect, glyph: Option<char>, label: &str, kind: Kind, act: Act) -> &mut Spot {
         let (bg, fg) = match kind {
             Kind::Primary => (self.c.accent, self.c.on_accent),
             Kind::Normal => (self.c.track, self.c.text),
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
-        let q = (r.h / 2.0).min(14.0);
+        let q = round::CONTROL;
         self.p.fill(r, q, bg);
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
             Some(gl) => {
-                let w = self.p.measure(label, 13.0, 600) + 22.0;
-                let mut row = r.center(w.min(r.w - 12.0), r.h);
+                let w = self.p.measure(label, ty::BODY, 600) + 22.0;
+                let mut row = r.center(w.ceil().min(r.w - 12.0), r.h);
                 self.p.icon(gl, row.cut_left(16.0), 14.0, fg);
                 row.cut_left(6.0);
-                self.text(label, row, 13.0, 600, fg);
+                self.text(label, row, ty::BODY, 600, fg);
             }
-            None => self.center(label, r.inset(8.0, 0.0), 13.0, 600, fg),
+            None => self.center(label, r.inset(8.0, 0.0), ty::BODY, 600, fg),
         }
         self.spot(r, label, q, act)
     }
@@ -290,26 +333,40 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.value = v;
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
-        self.p.fill(r, 12.0, self.c.well);
-        let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
+        self.p.fill(r, round::CONTROL, self.c.well);
+        let mut a = r.inset(3.0, 3.0);
+        let room = a.w - 3.0 * (items.len() as f32 - 1.0);
+        let need: Vec<f32> = items.iter().map(|i| self.p.measure(&i.0, ty::SMALL, 600) + 16.0).collect();
+        let even = room / items.len() as f32;
+        // As wide as each other while they fit like that, otherwise each by the length of its word.
+        let fits = need.iter().all(|n| *n <= even);
+        let all: f32 = need.iter().sum();
+        let cells: Vec<Rect> = need
+            .iter()
+            .map(|n| {
+                let c = a.cut_left(if fits { even } else { room * n / all });
+                a.cut_left(3.0);
+                c
+            })
+            .collect();
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
-                self.p.fill(cell, 9.5, self.c.raised);
+                self.p.fill(cell, round::SMALL, self.c.raised);
             }
             self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { self.c.text } else { self.c.dim });
-            let s = self.spot(cell, label, 9.5, act.clone());
+            let s = self.spot(cell, label, round::SMALL, act.clone());
             s.role = Role::Radio(*on);
         }
     }
     pub fn field(&mut self, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
         let on = self.st.field == Some(f);
-        self.p.fill(r, (r.h / 2.0).min(14.0), if on { self.c.raised } else { self.c.well });
+        self.p.fill(r, round::CONTROL, if on { self.c.raised } else { self.c.well });
         let mut a = r.inset(14.0, 0.0);
         if let Some(gl) = glyph {
             self.p.icon(gl, a.cut_left(18.0), 15.0, self.c.dim);
             a.cut_left(8.0);
         }
-        let s = self.spot(r, placeholder, 14.0, Act::Field(f));
+        let s = self.spot(r, placeholder, round::CONTROL, Act::Field(f));
         s.role = Role::Field;
         s.glow = None;
         self.edit(a, f, placeholder, size);
@@ -331,17 +388,23 @@ impl<'a, 'p> Ui<'a, 'p> {
         let marked = (marked.0 != marked.1).then(|| (x(marked.0), x(marked.1)));
         // Keep the caret in view.
         let shift = (caret - a.w + 4.0).max(0.0);
-        self.out.edits.push((f, rect(a.x - shift, a.y, a.w + shift, a.h), size));
+        // What is written may run against the page: English on an Arabic one, or the other way round.
+        let against = !shown.is_empty() && reads_left(&shown) != self.p.flip;
+        let at = |d: f32| if against { a.right() - d + shift } else { a.x + d - shift };
+        self.out.edits.push((f, if against { rect(a.x, a.y, a.w + shift, a.h) } else { rect(a.x - shift, a.y, a.w + shift, a.h) }, size));
         self.p.clip(a.inset(-1.0, 0.0));
         if let Some((l, r)) = marked.filter(|_| on) {
-            self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.75, r - l, size * 1.5), 4.0, self.c.accent.alpha(0.35));
+            self.p.fill(rect(at(l).min(at(r)), a.cy() - size * 0.75, r - l, size * 1.5), 4.0, self.c.accent.alpha(0.35));
         }
-        if !shown.is_empty() {
+        if against {
+            self.right(&shown, rect(a.x - 1000.0, a.y, a.w + shift + 1000.0, a.h), size, 400, self.c.text);
+        } else if !shown.is_empty() {
             self.text(&shown, rect(a.x - shift, a.y, a.w + shift + 1000.0, a.h), size, 400, self.c.text);
         }
         self.p.unclip();
         if on {
-            self.out.caret = Some(rect(a.x + caret - shift, a.cy() - size * 0.7, 1.6, size * 1.4));
+            let x = if against { at(caret) - 1.6 } else { at(caret) };
+            self.out.caret = Some(rect(x, a.cy() - size * 0.7, 1.6, size * 1.4));
         }
     }
     /// Draw an app or file picture, or its first letter until it arrives.
@@ -375,8 +438,8 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn empty(&self, r: Rect, glyph: char, title: &str, sub: &str) {
         let a = r.center(r.w - 40.0, 78.0);
         self.p.icon(glyph, rect(a.x, a.y, a.w, 26.0), 22.0, self.c.faint);
-        self.center(title, rect(a.x, a.y + 32.0, a.w, 20.0), 13.0, 600, self.c.dim);
-        self.center(sub, rect(a.x, a.y + 52.0, a.w, 18.0), 12.0, 400, self.c.faint);
+        self.center(title, rect(a.x, a.y + 32.0, a.w, 20.0), ty::BODY, 600, self.c.dim);
+        self.center(sub, rect(a.x, a.y + 52.0, a.w, 18.0), ty::SMALL, 400, self.c.faint);
     }
 }
 
@@ -392,20 +455,54 @@ impl Sprite {
     }
 }
 
+/// How much of each pixel the BlackBird logo covers, row by row, and its lower wing alone.
+const SHAPE: &[u8] = include_bytes!("../res/bird.a8");
+const WING: &[u8] = include_bytes!("../res/wing.a8");
+const SIDE: u32 = 128;
+
 /// The mark of the program: the BlackBird logo, in one colour.
 pub fn bird(p: &Painter, col: Color, r: Rect) {
-    const SIDE: u32 = 128;
-    /// How much of each pixel it covers, row by row.
-    const SHAPE: &[u8] = include_bytes!("../res/bird.a8");
-    thread_local!(static LAST: std::cell::RefCell<Option<(Color, Rc<Bitmap>)>> = const { std::cell::RefCell::new(None) });
-    let b = LAST.with_borrow_mut(|last| match last {
-        Some((was, b)) if *was == col => b.clone(),
-        _ => {
-            let bgra = SHAPE.iter().flat_map(|a| [col.b, col.g, col.r, 1.0].map(|v| (v * *a as f32).round() as u8)).collect();
-            let b = Bitmap::new(SIDE, SIDE, bgra);
-            *last = Some((col, b.clone()));
-            b
+    mark(p, col, None, r);
+}
+/// The colours of the lower wing, as the brand has them: those of BlackBirdG next to a warm accent, those of
+/// BlackBird Tech otherwise.
+fn wing(c: &Palette) -> [Color; 3] {
+    let (hue, much, _) = c.accent.hsl();
+    let of = |dark: [u32; 3], light: [u32; 3]| if c.dark { dark } else { light }.map(smooth_core::color::rgb);
+    match hue {
+        _ if much < 0.12 => of([0x2f7bff, 0x3ea0ff, 0x7cc4ff], [0x1f63d6, 0x2f7bff, 0x3ea0ff]),
+        0.0..70.0 | 345.0.. => of([0xff7a00, 0xffa51f, 0xffd21a], [0xe85d00, 0xff8a00, 0xffb400]),
+        _ => of([0x2f7bff, 0x3ea0ff, 0x7cc4ff], [0x1f63d6, 0x2f7bff, 0x3ea0ff]),
+    }
+}
+fn mark(p: &Painter, col: Color, wing: Option<[Color; 3]>, r: Rect) {
+    type Look = (Color, Option<[Color; 3]>);
+    thread_local!(static MADE: std::cell::RefCell<Vec<(Look, Rc<Bitmap>)>> = const { std::cell::RefCell::new(vec![]) });
+    let b = MADE.with_borrow_mut(|made| {
+        if let Some((_, b)) = made.iter().find(|m| m.0 == (col, wing)) {
+            return b.clone();
         }
+        let mut bgra = Vec::with_capacity(SHAPE.len() * 4);
+        for (i, (all, low)) in SHAPE.iter().zip(WING).enumerate() {
+            let (all, low) = (*all as f32, *low as f32);
+            let tone = wing.map_or(col, |s| {
+                // Measured from the logo files: the gradient runs from the tip of the wing to its root.
+                let (x, y) = ((i as u32 % SIDE) as f32 + 0.5, (i as u32 / SIDE) as f32 + 0.5);
+                let t = ((1.627 * x + 1.244 * y) / SIDE as f32 - 0.803).clamp(0.0, 1.0) * 2.0;
+                if t < 1.0 {
+                    s[0].mix(s[1], t)
+                } else {
+                    s[1].mix(s[2], t - 1.0)
+                }
+            });
+            let body = (all - low).max(0.0);
+            bgra.extend([(col.b, tone.b), (col.g, tone.g), (col.r, tone.r), (1.0, 1.0)].map(|(a, b)| (a * body + b * low).round().min(255.0) as u8));
+        }
+        let b = Bitmap::new(SIDE, SIDE, bgra);
+        // Two at rest and in use; a few more while somebody tries out colours.
+        made.truncate(5);
+        made.insert(0, ((col, wing), b.clone()));
+        b
     });
     p.image_fit(&b, r, 1.0);
 }
@@ -415,13 +512,35 @@ pub fn draw_sprite(p: &Painter, c: &Palette, s: &Sprite, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        Drawn::Mark => bird(p, c.text, r),
+        Drawn::Mark(open) => mark(p, c.text, open.then(|| wing(c)), r),
     }
     if let Some(b) = &s.badge {
         // Large enough to read a number, small enough to leave the icon recognisable.
         let n = (r.w * 0.6).round();
         p.image_fit(b, rect(r.right() - n, r.bottom() - n, n, n), 1.0);
     }
+}
+
+/// The sizes of text. Two weights go with them, plain and strong; the painter finds the right cut of the typeface.
+pub mod ty {
+    pub const CAPTION: f32 = 11.5;
+    pub const SMALL: f32 = 12.5;
+    pub const BODY: f32 = 13.0;
+    pub const HEAD: f32 = 15.0;
+    pub const TITLE: f32 = 20.0;
+    /// One in a view.
+    pub const HERO: f32 = 28.0;
+}
+/// The roundness of corners: the smaller something is, and the deeper it lies in something else, the less.
+pub mod round {
+    /// Keycaps, boxes to tick, bars.
+    pub const TINY: f32 = 6.0;
+    /// Icons and what lies inside a control.
+    pub const SMALL: f32 = 10.0;
+    /// Buttons, fields, rows, islands.
+    pub const CONTROL: f32 = 12.0;
+    pub const CARD: f32 = 16.0;
+    pub const PANEL: f32 = 20.0;
 }
 
 /// `1,5 GB` style, short.
@@ -434,5 +553,27 @@ pub fn bytes(n: u64) -> String {
         _ => (n / 1024.0, "KB"),
     };
     let s = if v >= 100.0 || u == "KB" { format!("{v:.0}") } else { format!("{v:.1}") };
-    format!("{} {u}", if smooth_core::i18n::polish() { s.replace('.', ",") } else { s })
+    smooth_core::i18n::whole(format!("{} {u}", if smooth_core::i18n::polish() { s.replace('.', ",") } else { s }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_mirror_twice_changes_nothing() {
+        let r = rect(10.0, 5.0, 30.0, 8.0);
+        let mut o = Out { caret: Some(r), body: Some((r, 90.0)), edits: vec![(Field::Search, r, 13.0)], thumbs: vec![(7, r)], ..Default::default() };
+        o.mirror(100.0);
+        let there = rect(60.0, 5.0, 30.0, 8.0);
+        assert_eq!((o.caret, o.body, o.edits[0].1, o.thumbs[0].1), (Some(there), Some((there, 90.0)), there, there));
+        o.mirror(100.0);
+        assert_eq!((o.caret, o.edits[0].1), (Some(r), r));
+    }
+    #[test]
+    fn the_wing_has_the_colours_of_the_closest_brand() {
+        let first = |hex: u32, dark| wing(&Palette::new(dark, smooth_core::color::rgb(hex), 0.6))[0];
+        let is = smooth_core::color::rgb;
+        assert_eq!([0x3ea0ff, 0xffa51f, 0x8a4dff, 0x4ade80].map(|c| first(c, true)), [0x2f7bff, 0xff7a00, 0x2f7bff, 0x2f7bff].map(is));
+        assert_eq!(first(0xffa51f, false), is(0xe85d00), "light ground has its own");
+    }
 }

@@ -103,25 +103,45 @@ pub fn countdown(secs: i64) -> String {
     }
 }
 
-/// `4h 13m`, `8m`, `20s`.
+/// `15m`, `3h`: a number and the letter for its unit, the same everywhere.
+fn unit(n: i64, letter: &'static str) -> String {
+    let gap = if crate::i18n::arabic() { " " } else { "" };
+    format!("{n}{gap}{}", crate::i18n::tr(letter))
+}
+fn two(a: String, n: i64, letter: &'static str) -> String {
+    if n > 0 {
+        format!("{a} {}", unit(n, letter))
+    } else {
+        a
+    }
+}
+/// `4h 13m`, `2h`, `8m`, `20s`.
 pub fn span(secs: i64) -> String {
     if (1..60).contains(&secs) {
-        return format!("{secs}s");
+        return unit(secs, "s");
     }
     let m = (secs.max(0) + 30) / 60;
     if m >= 1440 {
-        format!("{}d {}h", m / 1440, m / 60 % 24)
+        two(unit(m / 1440, "d"), m / 60 % 24, "h")
     } else if m >= 60 {
-        format!("{}h {}m", m / 60, m % 60)
+        two(unit(m / 60, "h"), m % 60, "m")
     } else {
-        format!("{m}m")
+        unit(m, "m")
+    }
+}
+/// Only the largest unit, for how long ago something was: `8m`, `3h`, `2d`.
+pub fn rough(secs: i64) -> String {
+    match secs {
+        86400.. => unit(secs / 86400, "d"),
+        3600.. => unit(secs / 3600, "h"),
+        _ => unit(secs / 60, "m"),
     }
 }
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
-        61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
+        61..3600 if secs % 60 != 0 => two(unit(secs / 60, "m"), secs % 60, "s"),
         _ => span(secs),
     }
 }
@@ -149,6 +169,7 @@ mod tests {
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));
+        assert_eq!((span(3600), span(86400), rough(500), rough(7300), rough(200_000)), ("1h".into(), "1d".into(), "8m".into(), "2h".into(), "2d".into()));
         assert!(Date::parse("2026-02-30").is_none());
     }
 }
