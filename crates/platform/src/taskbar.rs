@@ -2,7 +2,7 @@
 //!
 //! Before anything is hidden the original state is written to a file. As long as that file
 //! exists the taskbar is ours to restore: on exit, by the guard process, or on the next start.
-use crate::util::data_dir;
+use crate::util::{data_dir, reg_delete, reg_set_u32, reg_u32};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::{GetCurrentProcessId, CREATE_NO_WINDOW};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -20,6 +21,15 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 fn note() -> PathBuf {
     data_dir().join("taskbar.txt")
 }
+
+/// What `ADVANCED` said about taskbars on the other screens before we switched them off.
+fn note_of_others() -> PathBuf {
+    data_dir().join("taskbar-others.txt")
+}
+const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+/// "Show my taskbar on all displays" in the settings of Windows. Windows gives their space back too, which hiding the
+/// windows would not do.
+const ON_OTHERS: &str = "MMTaskbarEnabled";
 
 /// Explorer's taskbars. The tray host of this app has the same class name and must not be touched.
 pub fn explorer_bars() -> Vec<HWND> {
@@ -82,11 +92,56 @@ pub fn finish(time: Duration) -> bool {
     }
 }
 
+/// Show the taskbars of Windows on the screens other than the main one, or not. As with the main one, what it was like is
+/// written down before anything changes.
+pub fn others(show: bool) {
+    ask(move || {
+        if show {
+            restore_others();
+        } else if !note_of_others().exists() {
+            let was = reg_u32(HKEY_CURRENT_USER, ADVANCED, ON_OTHERS);
+            if was == Some(0) {
+                // Whoever has switched them off already wants it that way.
+                return;
+            }
+            let text = was.map_or(String::new(), |v| v.to_string());
+            if smooth_core::store::write_atomic(&note_of_others(), text.as_bytes()).is_ok() {
+                let _ = reg_set_u32(HKEY_CURRENT_USER, ADVANCED, ON_OTHERS, 0);
+                tell_explorer();
+            }
+        }
+    });
+}
+fn restore_others() {
+    let Ok(t) = std::fs::read_to_string(note_of_others()) else { return };
+    let done = match t.trim().parse() {
+        Ok(v) => reg_set_u32(HKEY_CURRENT_USER, ADVANCED, ON_OTHERS, v).is_ok(),
+        Err(_) => {
+            reg_delete(HKEY_CURRENT_USER, ADVANCED, ON_OTHERS);
+            true
+        }
+    };
+    if done {
+        tell_explorer();
+        let _ = std::fs::remove_file(note_of_others());
+    }
+}
+/// Explorer reads its settings again when it hears this.
+fn tell_explorer() {
+    unsafe {
+        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("TraySettings").as_ptr() as isize), SMTO_ABORTIFHUNG, 1000, None);
+    }
+}
+
 /// It is being given back, so nobody may hide it again.
 static RETURNED: AtomicBool = AtomicBool::new(false);
 
 pub fn hidden() -> bool {
     note().exists()
+}
+/// Is there anything of Windows' own to put back?
+pub fn owed() -> bool {
+    hidden() || note_of_others().exists()
 }
 pub fn hide() {
     ask(|| {
@@ -134,8 +189,16 @@ pub fn give_back(time: Duration) {
         finish(time);
     }
 }
+/// Only the taskbar of the main screen, for when the bar moves to the others.
+pub fn give_back_main() {
+    ask(restore_main);
+}
 /// Put everything back. Safe to call at any time, from any process, but it waits for Explorer.
 pub fn restore() {
+    restore_others();
+    restore_main();
+}
+fn restore_main() {
     let Ok(t) = std::fs::read_to_string(note()) else { return };
     let bars = explorer_bars();
     if bars.is_empty() {

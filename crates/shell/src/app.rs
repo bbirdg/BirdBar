@@ -5,20 +5,15 @@ use crate::jobs::{self, Link, Loader, Msg};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
-use crate::update::Answer;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
-use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Screens, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
-use smooth_core::release::{Memory, News, Version};
-use smooth_core::stash::StashKind;
-use smooth_core::store::{self, KeptTimer};
+use smooth_core::store;
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
-use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
@@ -68,13 +63,6 @@ pub enum Tick {
     Rescan,
     Weather,
     Calendars,
-    Github,
-    Limits,
-    Agents,
-    /// Is there a new version?
-    Update,
-    /// What an update has left behind can go.
-    Clean,
     Save,
     Restyle,
     Display,
@@ -85,6 +73,8 @@ pub enum Tick {
     TrayMenu,
     /// See which language the keyboard has.
     Keyboard,
+    /// Has it changed? Asked only while no hook tells us about the keys.
+    Language,
 }
 
 struct TrayMenu {
@@ -96,10 +86,6 @@ struct TrayMenu {
 
 /// After this many failures the taskbar comes back while we keep trying.
 const GIVE_BACK: u32 = 3;
-/// How long a login code is offered.
-const CODE: Duration = Duration::from_secs(45);
-/// How often to look for a new version, in milliseconds.
-const LOOK: u64 = 6 * 60 * 60_000;
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -160,10 +146,6 @@ pub struct App {
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
-    /// How full each limit was at the last look: account, limit, length.
-    used_up: HashMap<(String, String, i64), f32>,
-    /// When T3 Code last wrote something.
-    agents_at: Option<(u64, std::time::SystemTime)>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -217,8 +199,6 @@ pub struct App {
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
-    /// About updates, from one run to the next.
-    memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
@@ -245,8 +225,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
-        st.autostart = crate::install::autostart();
+        st.autostart = crate::autostart::is_on();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -273,8 +252,6 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             walls: HashMap::new(),
-            used_up: HashMap::new(),
-            agents_at: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -309,7 +286,6 @@ impl App {
             reveal: false,
             apps_at: None,
             apps_again: vec![],
-            memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
         };
@@ -327,10 +303,9 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Look] {
             a.at(t, now);
         }
-        a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -493,7 +468,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -539,12 +514,6 @@ impl App {
                 let now = Instant::now();
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
-                }
-                if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
-                    self.st.code = None;
-                    if self.soft && self.panel() == Some(&What::Code) {
-                        self.close(false);
-                    }
                 }
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
@@ -622,36 +591,6 @@ impl App {
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
-            Tick::Github => {
-                if !self.st.cfg.feeds.github.is_empty() {
-                    jobs::github(&self.link, &self.st.cfg.feeds.github);
-                    self.after(Tick::Github, 60 * 60_000);
-                }
-            }
-            Tick::Limits => {
-                jobs::limits(&self.link, &self.st.cfg.ai);
-                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
-            }
-            Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
-                let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
-                if now != self.agents_at {
-                    self.agents_at = now;
-                    jobs::agents(&self.link);
-                }
-                self.after(Tick::Agents, 2000);
-            }
-            Tick::Agents => {
-                (self.agents_at, self.st.agents) = (None, None);
-                self.dirty |= topic::APPS | topic::PILL;
-            }
-            Tick::Update => {
-                if self.st.cfg.general.updates && !self.st.update.busy() {
-                    crate::update::look(&self.link);
-                    self.after(Tick::Update, LOOK);
-                }
-            }
-            Tick::Clean if self.st.update.busy() => {}
-            Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
@@ -665,10 +604,25 @@ impl App {
             Tick::TrayClick => self.tray_click = None,
             Tick::TrayMenu => self.tray_foreground(true),
             Tick::Keyboard => self.keyboard_language(),
+            Tick::Language => {
+                let now = layouts::of(wins::foreground());
+                if now.is_some_and(|k| k != self.st.keyboard) {
+                    self.later(Tick::Keyboard, 0);
+                } else {
+                    self.watch_language();
+                }
+            }
+        }
+    }
+    /// Where Windows keeps the keys there is no hook, and Windows tells nobody else that the language has changed.
+    fn watch_language(&mut self) {
+        if self.st.keyboards.len() > 1 && self.st.cfg.bar.language && self.visible && !self.game && !keys::running() {
+            self.after(Tick::Language, 400);
         }
     }
     /// Look again at the languages of the keyboard, and at the one in use.
     fn keyboard_language(&mut self) {
+        self.watch_language();
         // While a menu is open the keyboard is ours, and it is about the window behind.
         if self.shown.menu.is_some() {
             return;
@@ -724,7 +678,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
+                for t in [Tick::Weather, Tick::Calendars] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1024,42 +978,6 @@ impl App {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
             }
-            Msg::Github(v) => {
-                st.github = v;
-                self.dirty |= topic::GITHUB;
-            }
-            Msg::Limits(accounts, found) => {
-                if st.accounts != accounts || st.found != found {
-                    (st.accounts, st.found) = (accounts, found);
-                    self.dirty |= topic::LIMITS;
-                }
-                self.limits();
-            }
-            Msg::Release(a) => self.newest(a),
-            Msg::Fetched(v) => {
-                if st.update.busy() {
-                    st.update.stage = Stage::Fetching(v);
-                    self.dirty |= topic::UPDATE;
-                }
-            }
-            Msg::Updated(Ok(())) => {
-                st.update.stage = Stage::Ready;
-                self.dirty |= topic::UPDATE;
-                self.keep_timer();
-                self.quit();
-            }
-            Msg::Updated(Err(e)) => {
-                if self.panel() != Some(&What::Update) {
-                    self.say(tr("That did not work"), &e);
-                }
-                self.st.update.stage = Stage::Failed(e);
-                self.dirty |= topic::UPDATE;
-            }
-            Msg::Agents(now) => {
-                if now != st.agents {
-                    self.agents(now);
-                }
-            }
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
@@ -1139,8 +1057,11 @@ impl App {
     fn monitors(&self) -> Vec<util::Monitor> {
         let all = util::monitors();
         match self.run.screens {
-            0 if self.st.cfg.bar.all_screens => all,
-            0 => all.into_iter().take(1).collect(),
+            0 => match self.st.cfg.bar.screens {
+                Screens::All => all,
+                Screens::Main => all.into_iter().take(1).collect(),
+                Screens::Others => all.into_iter().skip(1).collect(),
+            },
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
@@ -1203,7 +1124,12 @@ impl App {
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
         let g = &self.st.cfg.general;
-        let on = !self.run.trial;
+        let beside = self.st.cfg.bar.screens == Screens::Others;
+        if !self.run.trial {
+            taskbar::others(!(beside && g.replace_taskbar));
+        }
+        // Next to the taskbar of Windows on the main screen, the keys and the tray icons stay with Windows too.
+        let on = !self.run.trial && !beside;
         keys::WIN.store(on && g.win_key, Relaxed);
         keys::ALT_TAB.store(on && g.alt_tab, Relaxed);
         keys::VOLUME.store(on && g.media_keys, Relaxed);
@@ -1221,12 +1147,13 @@ impl App {
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
             tray::start(self.link.post(Msg::Tray));
-        } else if on {
+        } else if !self.run.trial {
             tray::stop();
-            taskbar::give_back(Duration::ZERO);
+            taskbar::give_back_main();
             self.st.tray.clear();
             self.st.badges.clear();
         }
+        self.later(Tick::Keyboard, 0);
         self.reserve();
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
@@ -1409,11 +1336,8 @@ impl App {
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
     fn news(&self, full: bool) -> bool {
         let (st, now) = (&self.st, Instant::now());
-        let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
-        // A code is offered for longer than anyone wants the pill in the way.
-        let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now))
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1577,9 +1501,7 @@ impl App {
                     _ => {}
                 }
             }
-            What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
-            What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1590,11 +1512,10 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
-                self.st.autostart = crate::install::autostart();
-                self.st.claude_ready = crate::install::claude_ready();
+                self.st.autostart = crate::autostart::is_on();
             }
             _ => {}
         }
@@ -1686,29 +1607,16 @@ impl App {
         if again || self.told_by_shot(&n.aumid) {
             return;
         }
-        // The agents of T3 Code are told about by `agents`, which knows the thread.
-        if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
-            return;
-        }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-        if self.st.cfg.alerts.codes {
-            if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
-                let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
-                self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
-                self.st.code = Some(Code { digits: d, from, copied: false, until: Instant::now() + CODE });
-                self.dirty |= topic::PILL;
-                return;
-            }
-        }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
+            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs });
             self.dirty |= topic::NOTES;
         }
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
+        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64) });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
@@ -1798,136 +1706,6 @@ impl App {
             }
         }
     }
-    /// Say when a limit is nearly used up, and when it is back.
-    fn limits(&mut self) {
-        let now = util::now();
-        let seats = usage::seats(&self.st.cfg.ai, &self.st.accounts);
-        let mut news = vec![];
-        for (p, seat) in self.st.accounts.iter().zip(seats) {
-            for w in &p.windows {
-                let is = w.current(now);
-                let was = self.used_up.insert((p.id.clone(), w.label.clone(), w.length), is.used);
-                if let Some(t) = was.and_then(|was| usage::turn(was, is.used)).filter(|_| seat != Seat::Hidden) {
-                    news.push((p.name.clone(), t, is));
-                }
-            }
-        }
-        if self.st.cfg.ai.warn && !self.quiet() {
-            for (name, t, w) in news {
-                let what = crate::views::widgets::window_name(&w);
-                let limit = |used| crate::views::bar::limit(&self.st.cfg.ai, used);
-                match t {
-                    Turn::NearlyOut if w.resets_at > now => {
-                        self.say(&format!("{name}: {}", tr("limit nearly used up")), &format!("{what}: {}, {} {}", limit(w.used), tr("resets in"), smooth_core::date::span(w.resets_at - now)))
-                    }
-                    Turn::NearlyOut => self.say(&format!("{name}: {}", tr("limit nearly used up")), &format!("{what}: {}", limit(w.used))),
-                    Turn::Fresh => self.say(&format!("{name}: {}", tr("limit is back")), &what),
-                }
-            }
-        }
-    }
-    /// Agents have moved on. What matters most is told, unless the user is looking at T3 Code anyway.
-    fn agents(&mut self, now: Option<Vec<Agent>>) {
-        let was = std::mem::replace(&mut self.st.agents, now);
-        self.dirty |= topic::APPS | topic::PILL;
-        let (Some(was), Some(now)) = (was, &self.st.agents) else { return };
-        let mut news = smooth_core::agents::news(&was, now);
-        news.retain(|a| a.phase.wanted(self.st.cfg.alerts.agents));
-        let Some(a) = news.into_iter().max_by_key(|a| (a.phase.waits(), a.phase == Phase::Failed)).cloned() else { return };
-        let app = self.st.t3().map_or(String::new(), |a| a.id.clone());
-        let looking = !app.is_empty() && self.st.owner.get(&self.st.active) == Some(&app);
-        if looking || self.quiet() {
-            return;
-        }
-        let body = [crate::views::bar::doing(a.phase), a.project.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
-        self.say(&a.title, &body);
-        if let Some(t) = &mut self.st.toast {
-            (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
-        }
-    }
-    // New versions.
-
-    /// The first moments of this copy. If it is an update, or one that had to be taken back, that is worth a word.
-    fn arrived(&mut self) {
-        let kept = file("timer.json");
-        if kept.exists() {
-            let t: KeptTimer = store::load(&kept);
-            let _ = std::fs::remove_file(kept);
-            if let Some(ms) = t.now(util::now()) {
-                let left = Duration::from_millis(ms as u64);
-                self.st.timer = Some(Timer { total: t.total, ends: Instant::now() + left, paused: t.paused.then_some(left), focus: t.focus });
-            }
-        }
-        let was = self.memory.clone();
-        let own = Version::own();
-        let news = self.memory.begin(own);
-        if self.memory != was {
-            crate::install::refresh();
-            let _ = store::save(&crate::update::memory_file(), &self.memory);
-        }
-        // Whoever has just updated may ask at once what is new. Otherwise there is no hurry, and maybe no network yet.
-        self.after(Tick::Update, if news == Some(News::Updated) { 1000 } else { 40_000 });
-        // By then the old copy has seen that this one is well.
-        self.after(Tick::Clean, 40_000);
-        let own = own.to_string();
-        match news {
-            Some(News::Updated) => self.say_update(&tr("Smooth is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("Smooth {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
-            None => {}
-        }
-    }
-    /// A word about a version; a click on it shows more.
-    fn say_update(&mut self, title: &str, body: &str) {
-        self.say(title, body);
-        if let Some(t) = &mut self.st.toast {
-            t.to = To::Update;
-            t.until += Duration::from_secs(6);
-        }
-    }
-    pub fn look_for_update(&mut self) {
-        if !self.st.update.busy() {
-            self.st.update.stage = Stage::Looking;
-            self.dirty |= topic::UPDATE;
-            crate::update::look(&self.link);
-        }
-    }
-    fn newest(&mut self, a: Answer) {
-        let u = &mut self.st.update;
-        if u.busy() {
-            return;
-        }
-        let asked = u.stage == Stage::Looking;
-        u.stage = Stage::Rest;
-        match a {
-            Answer::Newest(r) => (u.release, u.looked) = (Some(r), Some(util::local_now())),
-            Answer::Nothing => u.looked = Some(util::local_now()),
-            Answer::Silence => {
-                if asked {
-                    u.stage = Stage::Failed(tr("GitHub does not answer").into());
-                }
-                self.later(Tick::Update, 30 * 60_000);
-            }
-        }
-        self.dirty |= topic::UPDATE;
-        // Told once for each version, and not while somebody wants quiet. A later look tells it then.
-        let Some(v) = self.st.update.newer().map(|r| r.version) else { return };
-        let looking = asked || matches!(self.panel(), Some(What::Update));
-        if (looking || !self.quiet() && !self.game) && self.memory.tell(v) {
-            let _ = store::save(&crate::update::memory_file(), &self.memory);
-            if looking {
-                return;
-            }
-            self.say_update(&tr("Smooth {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
-        }
-    }
-    /// A timer goes on in the next copy.
-    fn keep_timer(&self) {
-        if let Some(t) = &self.st.timer {
-            let t = KeptTimer { total: t.total, left: t.left().as_millis() as i64, at: util::now(), paused: t.paused.is_some(), focus: t.focus };
-            let _ = store::save(&file("timer.json"), &t);
-        }
-    }
-
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
         unsafe {
@@ -1961,7 +1739,7 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.screens != now.bar.screens {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.
@@ -1971,7 +1749,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide, c.bar.screens)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -1988,19 +1766,6 @@ impl App {
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();
             self.later(Tick::Calendars, 0);
-        }
-        if was.alerts.agents != now.alerts.agents {
-            self.after(Tick::Agents, 0);
-        }
-        if was.ai != now.ai {
-            self.after(Tick::Limits, 0);
-        }
-        if now.general.updates && !was.general.updates {
-            self.look_for_update();
-        }
-        if was.feeds.github != now.feeds.github {
-            self.st.github.clear();
-            self.later(Tick::Github, 0);
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();

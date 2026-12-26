@@ -63,12 +63,6 @@ const LARGE: usize = 12;
 impl App {
     /// Something was copied somewhere.
     pub fn copied(&mut self, c: Copied) {
-        // A code that was just offered is already there.
-        if let (StashKind::Text(t), Some(code)) = (&c.kind, &self.st.code) {
-            if *t == code.digits {
-                return;
-            }
-        }
         if !self.st.cfg.feeds.clipboard {
             return;
         }
@@ -232,7 +226,7 @@ impl App {
             return true;
         }
         let clip = match k {
-            StashKind::Text(t) | StashKind::Code { code: t, .. } => Some(clipboard::Clip::Text(t.clone())),
+            StashKind::Text(t) => Some(clipboard::Clip::Text(t.clone())),
             StashKind::Files(f) => Some(f.iter().filter(|f| std::path::Path::new(f).exists()).cloned().collect::<Vec<_>>()).filter(|f| !f.is_empty()).map(clipboard::Clip::Files),
             StashKind::Image(p) => std::fs::read(p).ok().map(clipboard::Clip::Png),
         };
@@ -386,7 +380,7 @@ impl App {
     pub fn take_out(&mut self, id: u64, scale: f32) {
         let Some(item) = self.st.stash.get(id).cloned() else { return };
         let load = match &item.kind {
-            StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
+            StashKind::Text(t) => Load::Text(t.clone()),
             StashKind::Files(f) => Load::Files(f.clone()),
             StashKind::Image(p) => Load::Files(vec![p.clone()]),
         };

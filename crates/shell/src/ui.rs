@@ -28,7 +28,6 @@ pub mod g {
     pub const BELL: char = '\u{EA8F}';
     pub const CALENDAR: char = '\u{E787}';
     pub const ADD: char = '\u{E710}';
-    pub const DOWNLOAD: char = '\u{E896}';
     pub const DELETE: char = '\u{E74D}';
     pub const PIN: char = '\u{E718}';
     pub const UNPIN: char = '\u{E77A}';
@@ -69,14 +68,12 @@ pub mod g {
     pub const MORE: char = '\u{E712}';
     pub const LEAF: char = '\u{EC0A}';
     pub const SPEED: char = '\u{EC4A}';
-    pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';
     pub const HIDE: char = '\u{ED1A}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';
     pub const STASH: char = '\u{F0E3}';
-    pub const BOLT: char = '\u{E945}';
     pub const SCREEN: char = '\u{E7F4}';
     pub const PLACE: char = '\u{E707}';
     pub const CAST: char = '\u{EC15}';
@@ -395,19 +392,30 @@ impl Sprite {
     }
 }
 
+/// The mark of the program: the BlackBird logo, in one colour.
+pub fn bird(p: &Painter, col: Color, r: Rect) {
+    const SIDE: u32 = 128;
+    /// How much of each pixel it covers, row by row.
+    const SHAPE: &[u8] = include_bytes!("../res/bird.a8");
+    thread_local!(static LAST: std::cell::RefCell<Option<(Color, Rc<Bitmap>)>> = const { std::cell::RefCell::new(None) });
+    let b = LAST.with_borrow_mut(|last| match last {
+        Some((was, b)) if *was == col => b.clone(),
+        _ => {
+            let bgra = SHAPE.iter().flat_map(|a| [col.b, col.g, col.r, 1.0].map(|v| (v * *a as f32).round() as u8)).collect();
+            let b = Bitmap::new(SIDE, SIDE, bgra);
+            *last = Some((col, b.clone()));
+            b
+        }
+    });
+    p.image_fit(&b, r, 1.0);
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, s: &Sprite, r: Rect) {
     match &s.draw {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        // Four drops around a point.
-        Drawn::Mark => {
-            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                let s = r.h * 0.285;
-                let q = rect(r.cx() + if dx < 0.0 { -s - 1.0 } else { 1.0 }, r.cy() + if dy < 0.0 { -s - 1.0 } else { 1.0 }, s, s);
-                p.fill(q, s * 0.38, if dx * dy > 0.0 { c.accent } else { c.accent.mix(c.text, 0.55) });
-            }
-        }
+        Drawn::Mark => bird(p, c.text, r),
     }
     if let Some(b) = &s.badge {
         // Large enough to read a number, small enough to leave the icon recognisable.

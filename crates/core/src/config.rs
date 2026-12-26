@@ -17,6 +17,10 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// Which screens have a bar. With `Others` the main one keeps the taskbar of Windows, and Windows keeps the keys.
+    Screens { Others, All, Main }
+);
+choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
     AppsOn { Everywhere, MainAndOwn, Own }
@@ -24,26 +28,6 @@ choice!(
 choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
-);
-choice!(
-    /// Which limit of an account stands for all of them.
-    Number { Fullest, Session, Week }
-);
-choice!(
-    /// What the numbers and rings of the AI limits stand for.
-    Count { Left, Used }
-);
-choice!(
-    /// How much of the AI limits the bar shows: only rings, one inside the other, or also words.
-    Detail { Rings, Numbers, Names }
-);
-choice!(
-    /// Which news of the agents in T3 Code the pill tells: none, only when one cannot go on alone, or also when one is done.
-    Agents { Off, Needed, All }
-);
-choice!(
-    /// Where an AI account is shown.
-    Seat { Bar, Panel, Hidden }
 );
 choice!(
     /// What the disk island tells: the space that is left, or how busy the drive is.
@@ -100,16 +84,13 @@ pub enum Island {
     Cpu,
     Disk,
     Network,
-    Ai,
-    Github,
     ScreenTime,
     Wallpaper,
     Tray,
 }
 
 impl Island {
-    pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray];
+    pub const ALL: &'static [Island] = &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::ScreenTime, Island::Wallpaper, Island::Tray];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -128,7 +109,6 @@ pub struct Config {
     pub alerts: Alerts,
     pub games: Games,
     pub feeds: Feeds,
-    pub ai: Ai,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -146,8 +126,6 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
-    /// Ask GitHub for new versions.
-    pub updates: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -171,8 +149,8 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
-    pub all_screens: bool,
-    /// Only with a bar on every screen.
+    pub screens: Screens,
+    /// Only with a bar on more than the main screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
@@ -249,9 +227,7 @@ pub struct SearchCfg {
 pub struct Alerts {
     pub do_not_disturb: bool,
     pub in_pill: bool,
-    pub codes: bool,
     pub seconds: u32,
-    pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
     pub muted: Vec<String>,
@@ -267,25 +243,8 @@ pub struct Games {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Feeds {
-    pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Ai {
-    /// Read what T3 Code knows.
-    pub t3: bool,
-    pub codex: bool,
-    /// Files and https addresses with numbers of one's own.
-    pub sources: Vec<String>,
-    pub number: Number,
-    pub count: Count,
-    pub detail: Detail,
-    pub warn: bool,
-    /// By account. For the others see `usage::seats`.
-    pub accounts: BTreeMap<String, Seat>,
 }
 
 impl Default for General {
@@ -302,7 +261,6 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
-            updates: true,
         }
     }
 }
@@ -312,8 +270,8 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
-            accent: String::new(),
-            font: String::new(),
+            accent: "#3ea0ff".into(),
+            font: "BlackBird Sans".into(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             marquee: true,
@@ -326,12 +284,12 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
-            all_screens: true,
+            order: vec![Memory, Cpu, Status, Pill, Apps],
+            screens: Screens::Others,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             hide: Hide::Never,
-            reserve_space: true,
+            reserve_space: false,
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,
@@ -363,7 +321,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, seconds: 6, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -373,22 +331,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
-    }
-}
-
-impl Default for Ai {
-    fn default() -> Self {
-        Self { t3: true, codex: true, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
-    }
-}
-impl Ai {
-    /// What to show for a limit of which this share, 0–1, is used.
-    pub fn shown(&self, used: f32) -> f32 {
-        match self.count {
-            Count::Left => 1.0 - used,
-            Count::Used => used,
-        }
+        Self { calendars: vec![], clipboard: true }
     }
 }
 impl Config {
@@ -421,7 +364,6 @@ impl Config {
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
-            ai: section(&t, "ai"),
         };
         c.repair();
         c
@@ -475,7 +417,7 @@ mod tests {
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
-        assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
+        assert!(!Config::parse("[bar]\nscreens = \"main\"").bar.floating_panels);
         c.bar.floating_panels = true;
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
@@ -505,11 +447,6 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
-    }
-    #[test]
-    fn limits_count_down_unless_told_otherwise() {
-        let ai = |s: &str| Config::parse(s).ai;
-        assert_eq!((ai("").shown(0.25), ai("[ai]\ncount = \"used\"\n").shown(0.25)), (0.75, 0.25));
     }
     #[test]
     fn a_broken_file_is_kept() {

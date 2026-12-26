@@ -120,14 +120,14 @@ fn choice(ui: &mut Ui, i: &StashItem, q: Rect, radius: f32, n: usize) {
     if on {
         ui.out.ring = Some((q, radius));
     }
-    let label = format!("{}, {}", title(i), ago(ui.st, i.at));
+    let label = format!("{}, {}", title(i), ago(i.at));
     let s = ui.spot(q, &label, radius, Act::Paste(i.id));
     s.role = Role::Radio(on);
     s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
     s.take = Some(i.id);
 }
 fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
-    let (st, c) = (ui.st, ui.c);
+    let c = ui.c;
     let q = r.inset(2.0, 1.5);
     choice(ui, i, q, 14.0, n);
     if !ui.p.sees(q) {
@@ -141,11 +141,11 @@ fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
         ui.p.icon(g::PIN, r.cut_right(18.0), 12.0, c.accent);
     }
     ui.text(&title(i), rect(r.x, r.y + 8.0, r.w, 20.0), 13.0, if matches!(i.kind, StashKind::Text(_)) { 400 } else { 600 }, c.text);
-    let sub = [ago(st, i.at), about(i)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+    let sub = [ago(i.at), about(i)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
     ui.text(&sub, rect(r.x, r.y + 28.0, r.w, 17.0), 11.5, 400, c.dim);
 }
 fn cell(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
-    let (st, c) = (ui.st, ui.c);
+    let c = ui.c;
     let q = rect(r.x + 2.0, r.y + 2.0, r.w - 4.0, r.h - 6.0);
     choice(ui, i, q, 15.0, n);
     if !ui.p.sees(q) {
@@ -159,7 +159,7 @@ fn cell(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
         ui.p.fill(b, 10.0, c.accent);
         ui.p.icon(g::PIN, b, 10.0, c.on_accent);
     }
-    let when = ago(st, i.at);
+    let when = ago(i.at);
     let w = ui.p.measure(&when, 11.0, 400) + 3.0;
     let mut line = line.inset(4.0, 0.0);
     ui.right(&when, line.cut_right(w), 11.0, 400, c.faint);
@@ -186,14 +186,12 @@ pub fn title(i: &StashItem) -> String {
         }
         StashKind::Image(_) if i.shot() => tr("Screenshot").into(),
         StashKind::Image(_) => tr("Picture").into(),
-        StashKind::Code { code, .. } => super::bar::spaced(code),
     }
 }
 /// A few words more.
 pub fn about(i: &StashItem) -> String {
     match &i.kind {
         StashKind::Image(_) => i.picture.map_or(String::new(), |p| format!("{} × {}", p.w, p.h)),
-        StashKind::Code { from, .. } => format!("{} {from}", tr("Code from")),
         StashKind::Text(t) => match t.chars().filter(|c| !c.is_whitespace()).count() {
             n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters", ["znak", "znaki", "znaków"]),
             _ => String::new(),
@@ -223,7 +221,6 @@ pub fn tile(ui: &Ui, i: &StashItem, r: Rect, radius: f32) {
             }
             None => g::TEXT,
         },
-        StashKind::Code { .. } => g::KEY,
         StashKind::Files(f) => {
             let s = (r.h * 0.74).min(34.0);
             return ui.picture(&IconRef::File(f.first().cloned().unwrap_or_default()), r.center(s, s));
@@ -245,7 +242,6 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         StashKind::Image(p) => more.extend([(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), (g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))]),
         StashKind::Files(f) => more.extend(f.first().map(|f| (g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())))),
         StashKind::Text(_) => more.extend(i.link().map(|l| (g::GLOBE, tr("Open link"), Act::Url(l.into())))),
-        StashKind::Code { .. } => {}
     }
     more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Keep"), Act::StashPin(i.id)) });
     more.push((g::DELETE, tr("Delete"), Act::StashDelete(i.id)));
@@ -256,7 +252,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     ui.button(row, None, tr("Paste"), Kind::Primary, Act::Paste(i.id));
     a.cut_bottom(10.0);
 
-    let mut facts = vec![ago(st, i.at), about(i)];
+    let mut facts = vec![ago(i.at), about(i)];
     if let Some(p) = i.picture.filter(|p| p.bytes > 0) {
         facts.push(bytes(p.bytes));
     }

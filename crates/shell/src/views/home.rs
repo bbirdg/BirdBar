@@ -1,11 +1,10 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{greeting, music_color};
+use super::bar::music_color;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::date::{clock, countdown, minutes};
-use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
-use smooth_core::stash::StashKind;
+use smooth_core::i18n::{capital, day_month, long_date, month, tr, weekday, weekday_short};
 use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
@@ -64,19 +63,12 @@ pub fn draw(ui: &mut Ui) {
     a.cut_top(12.0);
     let set = head.cut_right(36.0);
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
-    if let Some(r) = st.update.newer() {
-        let b = head.cut_right(36.0).center(30.0, 30.0);
-        ui.p.fill(b, 15.0, c.accent.alpha(0.18));
-        ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
-        ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
-        head.cut_right(8.0);
-    }
     let time = st.clock(minutes(st.now));
     let w = ui.p.measure(&time, 30.0, 600) + 6.0;
     ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
     head.cut_right(10.0);
-    ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
-    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&capital(weekday(st.today().weekday())), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
+    ui.text(&day_month(st.today()), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
@@ -243,8 +235,8 @@ fn row_height(t: Tab) -> f32 {
         Tab::Notes => 62.0,
     }
 }
-pub fn ago(st: &State, utc: i64) -> String {
-    let s = (super::bar::utc(st) - utc).max(0);
+pub fn ago(utc: i64) -> String {
+    let s = (smooth_platform::util::now() - utc).max(0);
     match s {
         0..=59 => tr("now").into(),
         60..=3599 => format!("{} min", s / 60),
@@ -264,7 +256,7 @@ pub fn body(ui: &mut Ui) {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 let title = super::clips::title(i);
-                let sub = if matches!(i.kind, StashKind::Code { .. }) { super::clips::about(i) } else { String::new() };
+                let sub = String::new();
                 let s = ui.spot(hit, &format!("{}: {title}", tr("Copy")), 12.0, Act::StashCopy(i.id));
                 s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
                 s.take = Some(i.id);
@@ -275,7 +267,7 @@ pub fn body(ui: &mut Ui) {
                 if i.pinned {
                     ui.p.icon(g::PIN, r.cut_right(20.0), 12.0, c.accent);
                 }
-                ui.right(&ago(st, i.at), r.cut_right(58.0), 11.5, 400, c.faint);
+                ui.right(&ago(i.at), r.cut_right(58.0), 11.5, 400, c.faint);
                 r.cut_right(8.0);
                 if sub.is_empty() {
                     ui.text(&title, r, 13.0, 400, c.text);
@@ -316,7 +308,7 @@ pub fn body(ui: &mut Ui) {
                 ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
+                ui.right(&ago(n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
                 ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });

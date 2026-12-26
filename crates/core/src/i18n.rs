@@ -80,11 +80,15 @@ pub fn capital(s: &str) -> String {
 }
 /// `Thursday, December 24` / `czwartek, 24 grudnia`.
 pub fn long_date(d: crate::date::Date) -> String {
+    format!("{}, {}", weekday(d.weekday()), day_month(d))
+}
+/// `December 24` / `24 grudnia`.
+pub fn day_month(d: crate::date::Date) -> String {
     let i = (d.m.max(1) as usize - 1) % 12;
     if polish() {
-        format!("{}, {} {}", weekday(d.weekday()), d.d, MONTHS_PL[i])
+        format!("{} {}", d.d, MONTHS_PL[i])
     } else {
-        format!("{}, {} {}", weekday(d.weekday()), MONTHS[i], d.d)
+        format!("{} {}", MONTHS[i], d.d)
     }
 }
 

@@ -1,4 +1,4 @@
-# Changes
+# Changes in Smooth, up to the version this was made from
 
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
