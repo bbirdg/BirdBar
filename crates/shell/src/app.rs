@@ -279,6 +279,7 @@ impl App {
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
+        let mut memory: Memory = store::load(&crate::update::memory_file());
         let mut a = App {
             gfx,
             st,
@@ -335,8 +336,8 @@ impl App {
             reveal: false,
             apps_at: None,
             apps_again: vec![],
-            called: false,
-            memory: store::load(&crate::update::memory_file()),
+            called: std::mem::take(&mut memory.called),
+            memory,
             pins_were: vec![],
             quit: false,
         };
@@ -882,9 +883,11 @@ impl App {
             Ev::Call(Call::Show) => {
                 if self.screens.is_empty() {
                     // The other screens are gone. Whoever starts the program now wants to see it, until one of them is back.
-                    self.called = true;
+                    self.called = self.st.cfg.bar.screens == Screens::Others;
                     self.start_over();
-                    self.take_over();
+                    if !self.screens.is_empty() {
+                        self.take_over();
+                    }
                 }
                 self.open(What::Settings(Page::General), None, None)
             }
@@ -1285,7 +1288,9 @@ impl App {
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
         self.st.monitors = util::monitors().len();
-        self.called &= self.st.monitors == 1;
+        if self.st.monitors > 1 {
+            self.called = false;
+        }
         for m in self.monitors() {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
         }
@@ -1332,8 +1337,10 @@ impl App {
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
         self.grab = crate::input::Grab::None;
         self.gfx.recover();
+        let first = self.first();
         if self.build().is_ok() {
-            if self.failed >= GIVE_BACK {
+            // When the other screens are back, the main one gets the taskbar of Windows back.
+            if self.failed >= GIVE_BACK || first != self.first() {
                 self.take_over();
             } else {
                 self.reserve();
@@ -2061,7 +2068,7 @@ impl App {
     fn update(&mut self, setup: &std::path::Path) {
         let Some(v) = self.st.update.newer().map(|r| r.version) else { return };
         // Before it starts: this copy may end at any moment after that.
-        self.memory.trying = v.to_string();
+        (self.memory.trying, self.memory.called) = (v.to_string(), self.called);
         let _ = store::save(&crate::update::memory_file(), &self.memory);
         self.keep_timer();
         match crate::update::install(setup) {

@@ -203,6 +203,18 @@ impl Stash {
         self.items.insert(0, new);
         self.trim(image)
     }
+    /// Take in another list, as after an older version ran in between. What is in both stays where it is. Returns image files that fell out.
+    pub fn absorb(&mut self, other: Stash) -> Vec<String> {
+        let mut gone = vec![];
+        for i in other.items.into_iter().rev() {
+            if self.items.iter().all(|x| x.kind != i.kind) {
+                gone.extend(self.push(i.kind, i.at, i.picture));
+                self.items[0].pinned = i.pinned;
+            }
+        }
+        self.items.sort_by_key(|i| std::cmp::Reverse(i.at));
+        gone
+    }
     /// Let go of the oldest ones of a kind while there are too many. The newest always stays.
     fn trim(&mut self, image: bool) -> Vec<String> {
         let (most, bytes) = if image { (Self::PICTURES, Self::PICTURE_BYTES) } else { (Self::OTHERS, Self::TEXT_BYTES) };
@@ -369,6 +381,23 @@ mod tests {
         ] {
             assert_eq!(is_shot(program, keys), is, "{program}");
         }
+    }
+    #[test]
+    fn two_lists_become_one() {
+        let (mut a, mut b) = (Stash::default(), Stash::default());
+        a.push(text("both"), 5, None);
+        a.push(text("mine"), 9, None);
+        b.push(text("pinned"), 1, None);
+        b.items[0].pinned = true;
+        b.push(text("both"), 6, None);
+        b.push(text("newer"), 12, None);
+        assert!(a.absorb(b).is_empty());
+        let all: Vec<_> = a.items.iter().map(|i| (i.line(), i.at, i.pinned)).collect();
+        assert_eq!(all, [("newer".into(), 12, false), ("mine".into(), 9, false), ("both".into(), 5, false), ("pinned".into(), 1, true)]);
+        let mut ids: Vec<_> = a.items.iter().map(|i| i.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 4, "each has a number of its own");
     }
     #[test]
     fn reads_what_older_versions_wrote() {

@@ -117,24 +117,6 @@ pub fn reg_delete(root: HKEY, path: &str, name: &str) {
     }
 }
 
-/// Removes a key and everything in it.
-pub fn reg_delete_tree(root: HKEY, path: &str) {
-    unsafe {
-        let _ = RegDeleteTreeW(root, &HSTRING::from(path));
-    }
-}
-/// The old eight-letter form of a path, which has no spaces; the path itself where there is none.
-pub fn short_path(p: &std::path::Path) -> String {
-    let mut b = [0u16; 1024];
-    let n = unsafe { windows::Win32::Storage::FileSystem::GetShortPathNameW(&HSTRING::from(p.as_os_str()), Some(&mut b)) } as usize;
-    let long = p.to_string_lossy();
-    if n == 0 || n >= b.len() || !long.contains(' ') {
-        long.into_owned()
-    } else {
-        text(&b[..n])
-    }
-}
-
 /// Whether decimals are written with a comma, as the region settings of Windows have it.
 pub fn decimal_comma() -> bool {
     reg_text(HKEY_CURRENT_USER, r"Control Panel\International", "sDecimal").is_some_and(|d| d == ",")

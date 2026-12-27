@@ -345,9 +345,6 @@ pub fn close(h: isize) {
         let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));
     }
 }
-pub fn hung(h: isize) -> bool {
-    unsafe { IsHungAppWindow(hwnd(h)).as_bool() }
-}
 /// The process that draws the desktop.
 pub fn is_shell(pid: u32) -> bool {
     let mut p = 0;

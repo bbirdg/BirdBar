@@ -71,20 +71,22 @@ fn plain() -> PathBuf {
     file("stash.json")
 }
 pub fn load() -> Stash {
+    let mut s = store::read_bytes(&sealed()).map_or_else(Stash::default, |b| {
+        secret::open(&b).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| {
+            // From another computer, or damaged.
+            let _ = std::fs::rename(sealed(), sealed().with_extension("bad"));
+            Stash::default()
+        })
+    });
     let old = plain();
     if old.exists() {
-        let s: Stash = store::load(&old);
+        // Pictures that fell out are removed with the rest that nobody needs, see `App::tidy`.
+        s.absorb(store::load(&old));
         if save(&s).is_ok() {
             let _ = std::fs::remove_file(old);
         }
-        return s;
     }
-    let Ok(b) = std::fs::read(sealed()) else { return Stash::default() };
-    secret::open(&b).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| {
-        // From another computer, or damaged.
-        let _ = std::fs::rename(sealed(), sealed().with_extension("bad"));
-        Stash::default()
-    })
+    s
 }
 pub fn save(s: &Stash) -> std::io::Result<()> {
     store::write_atomic(&sealed(), &secret::seal(&serde_json::to_vec(s)?)?)

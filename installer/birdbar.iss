@@ -128,7 +128,11 @@ end;
 procedure CurStepChanged(Step: TSetupStep);
 var
   Dir: String;
+  Code: Integer;
 begin
+  { A copy that was only downloaded may run from elsewhere. The new one could not start next to it. }
+  if (Step = ssPostInstall) and First then
+    Exec(ExpandConstant('{app}\birdbar.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Dir := ExpandConstant('{localappdata}\BirdBar');
   if (Step = ssPostInstall) and First and not FileExists(Dir + '\config.toml') and ForceDirectories(Dir) then
     SaveStringToFile(Dir + '\config.toml', '[general]' + #10 + 'language = "' + ActiveLanguage() + '"' + #10, False);
@@ -138,13 +142,19 @@ end;
 procedure DeinitializeSetup();
 var
   Exe: String;
-  Code: Integer;
+  Code, I: Integer;
 begin
   if not (Updating() and Begun) then
     Exit;
   Exe := ExpandConstant('{app}\birdbar.exe');
-  if Free(Exe) then
-    Exec(Exe, '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+  { Whoever looks for viruses may be reading it. After a while it is started anyway: next to a running copy it does no harm. }
+  for I := 1 to 50 do
+  begin
+    if Free(Exe) then
+      Break;
+    Sleep(200);
+  end;
+  Exec(Exe, '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

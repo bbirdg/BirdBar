@@ -139,6 +139,8 @@ pub struct Memory {
     pub told: String,
     /// The one its setup was started for. If that is not the one that runs next, it did not work.
     pub trying: String,
+    /// The bar had been called to the only screen, although it is meant for the others.
+    pub called: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
