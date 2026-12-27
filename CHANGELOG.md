@@ -2,6 +2,50 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.3.0
+
+### New
+
+- Drop a file on an app on the bar to open it there. Hold it over the app to bring its window forward
+- "Hibernate" in the power menu
+- "Show seconds" (Settings → General)
+- "Shadows" switch (Settings → Appearance)
+
+### Better
+
+- Alt+Tab starts with the windows you used last
+- The bar leaves sooner when something goes full screen
+- The memory list counts like Task Manager
+
+### Fixed
+
+- On some PCs, checking notifications made Windows write to the disk all the time
+- Passwords copied from Google Password Manager were kept in the clipboard list
+- During a full-screen game, the bar on another screen stood still and ignored clicks
+- Some tray icons, such as EarTrumpet, did not react to clicks
+- Some notifications showed {title} instead of their text
+- "timer .5h" ran for five hours, and some repeating events showed every day
+- Quick settings showed the wrong power mode with some power plans
+- Right after an install or update, some apps opened from BirdBar could not find files in linked folders
+- Many smaller fixes
+
+Most of these fixes were found by the people around Smooth: AakashMutum, adad6687, AfterTwo, AlanWanco, Bluecyph, Danick-Dack, dxrk666, edeyow, ipadairm2, Istiak-ahamed, karbburn, roriloty, Sanjays2402, spartaque12, sTim1312, velvers, vijaydotin, vn-nthh, webtools-dotcom and xiaohuang114. Thank you!
+
+### العربية
+
+- أفلت ملفًا على برنامج في الشريط ليفتحه، أو أبقِه فوقه لتظهر نافذته
+- «إسبات» في قائمة الطاقة
+- خيار «إظهار الثواني» (الإعدادات ← عام)
+- خيار «الظلال» (الإعدادات ← المظهر)
+- يبدأ Alt+Tab بآخر النوافذ التي استخدمتها
+- على بعض الأجهزة كانت متابعة الإشعارات تجعل Windows يكتب على القرص باستمرار
+- كلمات المرور المنسوخة من مدير كلمات مرور Google لم تعد تُحفظ في قائمة ما نسخته
+- أثناء لعبة بملء الشاشة يبقى الشريط على الشاشة الأخرى يعمل
+- بعض أيقونات النظام مثل EarTrumpet لم تكن تستجيب للنقر
+- بعض الإشعارات كانت تظهر {title} بدل النص
+- بعد التثبيت أو التحديث مباشرة، كانت بعض البرامج لا تجد ملفاتها في المجلدات المرتبطة
+- إصلاحات أخرى كثيرة
+
 ## BirdBar 1.2.0
 
 ### New

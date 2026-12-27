@@ -55,6 +55,8 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
+    /// Active Windows power plan changed.
+    PowerScheme,
     Explorer,
     /// Explorer reported that appbar positions changed (`ABN_POSCHANGED`).
     Strip,
@@ -64,7 +66,8 @@ pub enum Ev {
     Call(Call),
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
-    Drop(isize, Vec<String>, Option<String>),
+    /// Let go at that point of the desktop: files, or else text.
+    Drop(isize, (i32, i32), Vec<String>, Option<String>),
     /// A screen reader or another tool wants something from the place with this number.
     Ask(isize, usize, crate::uia::Ask),
 }
@@ -250,6 +253,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     let s = &*(l.0 as *const POWERBROADCAST_SETTING);
                     if s.PowerSetting == windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE {
                         push(Ev::Visible(s.Data[0] != 0));
+                    } else if s.PowerSetting == windows::Win32::System::SystemServices::GUID_POWERSCHEME_PERSONALITY {
+                        push(Ev::PowerScheme);
                     }
                 }
                 _ => push(Ev::Power),
@@ -311,6 +316,7 @@ pub fn host() -> Result<isize> {
         let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, HOST, &home(), WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None)?;
         let _ = RegisterShellHookWindow(h);
         let _ = RegisterPowerSettingNotification(h.into(), &windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
+        let _ = RegisterPowerSettingNotification(h.into(), &windows::Win32::System::SystemServices::GUID_POWERSCHEME_PERSONALITY, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
         // Another instance may run without our rights, or with more.
         let _ = ChangeWindowMessageFilterEx(h, call_message(), MSGFLT_ALLOW, None);

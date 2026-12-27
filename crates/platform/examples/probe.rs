@@ -91,7 +91,7 @@ fn main() {
             }
             "clip" => println!(
                 "{}",
-                match clipboard::read(0) {
+                match clipboard::read_changed(0, &mut 0) {
                     Some(clipboard::Clip::Text(t)) => format!("text, {} characters", t.chars().count()),
                     Some(clipboard::Clip::Files(f)) => format!("{} files", f.len()),
                     Some(clipboard::Clip::Image(p)) => format!("{p:?}"),
@@ -114,6 +114,12 @@ fn main() {
                     let t = Instant::now();
                     println!("  elsewhere: {} in {:?}", files::elsewhere(q, 8).len(), t.elapsed());
                 }
+            }
+            // An app id, then the files.
+            "open" => {
+                let v: Vec<String> = std::env::args().skip(2).collect();
+                println!("{}", apps::open_files(&v[0], "", &v[1..]));
+                break;
             }
             "tidy" => util::give_back(),
             // Time to look at the process from outside.

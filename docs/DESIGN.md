@@ -123,12 +123,14 @@ for screen readers → wait
 A window procedure only writes down what happened. Nothing re-enters the program halfway through a change, which is what makes one
 mutable `App` possible without locks.
 
-Four things learned the hard way:
+Five things learned the hard way:
 
 - wait in `GetMessageW` with a timer, not in `MsgWaitForMultipleObjects`: the compositor sends out changes from inside `GetMessageW`;
 - `GetMessageW` handles *sent* messages without returning, so an event written down there is followed by a posted one;
 - the dispatcher queue controller must live as long as its thread;
-- do not touch the compositor in a tick that changes nothing, because every touch makes it draw a frame.
+- do not touch the compositor in a tick that changes nothing, because every touch makes it draw a frame;
+- a spring that runs while the screen is off can get stuck without anybody hearing of it, so what has arrived is put in its place once more when the
+  screen is back (`Glass::settle`).
 
 Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
 
@@ -175,6 +177,9 @@ mouse from ours, or the bar would stand still for as long. Only copying is offer
 The picture on the pointer is ours: Windows draws one only over programs that ask for it, and none on the way there. It leans back from the way it
 goes, and a screenshot that nobody took flies back into the pill.
 
+Something dragged over the bar from another program is for the app under the pointer (`App::takes`). Let go, a file is opened with that app; held for half
+a second, the window of the app comes forward to take it. Only on the pill, or on something that opens no files, does it go to the list.
+
 ## Taskbar
 
 1. `hide` writes the current state of the taskbar to `taskbar.txt`, then sets it to hide itself and hides its windows. While the file
@@ -215,6 +220,7 @@ reaches it), whether the pointer called it back, whether something of it is open
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
 - The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
   from there. It leaves once the pointer is 80 units away.
+- A game takes its own screen only. The bar of another one stays, with its figures and its clicks (`App::make_way`).
 - What is full screen has the edge to itself, without the thread. A video has buttons down there, and in many games the pointer wanders about
   unseen while the mouse turns the view.
 - The space between an island and the edge belongs to the island. The pointer that called the bar is right there, so it already points at something,
@@ -261,9 +267,10 @@ Smooth ends, programs find Explorer's by themselves, and ours again with the nex
 
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. That there is one shows in the size and
-the time of that file and its write-ahead log: asking Windows for the list takes several calls into another process for every notification in it, which with
-50 of them was all the work an idle Smooth did (`core/looks.rs`). If reading ever stops working, the icon of the app
-is shown instead.
+the time of that file and its write-ahead log (`core/looks.rs`).
+
+The list of notifications comes from there too. Asking Windows for it makes Windows write to that very file, which looks like news and leads to the next
+question: on some computers that went round at 30 MB a second. Windows is only asked if the file cannot be read, twice a minute at most.
 
 The same text can say where a click leads. An address that anybody can open is opened; what only the sender understands is not guessed at, and the app
 comes forward instead. A message never puts a window away, as a click on the icon does.
@@ -291,7 +298,8 @@ The setup does the rest, so that Windows lists the right version and there is on
 
 1. The download goes to `update` in the data folder, and `update.json` notes which version is being tried.
 2. The setup runs silently with `/UPDATE=1`. It asks the running copy to end (`--quit`), as it does when somebody starts it by hand.
-3. It replaces the program and starts it again. If it could not, the old one is still there, and it starts that one.
+3. It replaces the program and starts it again. If it could not, the old one is still there, and it starts that one. Explorer does the starting: what the
+   setup starts itself inherits the restrictions Inno Setup puts on it, and hands them on to every program that is opened from the bar.
 4. Whichever starts compares itself with the note, and says that there is a new version, or that it did not work.
 
 A copy that was only downloaded has no setup to replace it. There the button opens the page of the release.

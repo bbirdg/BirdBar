@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/dark.jpg" width="100%" alt="BirdBar: the graphics card, the home panel and Start above the bar"></p>
+<p align="center"><img src="docs/images/film.webp" width="100%" alt="BirdBar in motion: the graphics card, the home panel, a photo dropped on Paint, then the light theme and Arabic"></p>
 <h1 align="center">BirdBar</h1>
 <p align="center">A floating glass bar for Windows 11, in place of the taskbar.<br>Free, open source, no account, no tracking. English, Arabic and Polish.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11, free"></a></p>
@@ -17,11 +17,12 @@ If *Windows protected your PC* appears, press **More info**, then **Run anyway**
 | **Remove** | Windows *Settings → Apps → Installed apps → BirdBar* |
 | **Taskbar missing?** | run `birdbar.exe --restore` |
 
-## What's new in 1.2
+## What's new
 
 - **Graphics card** on the bar: load, temperature, video memory and fan
 - **Processor** panel: model, clock speed, temperature and fan
-- **Icon next to the Windows clock** when the bar is only on the other screens
+- **Drop a file** on an app on the bar to open it there
+- **Seconds** in the clock, **Hibernate**, and a switch for the shadows
 
 The processor's temperature and fan need [HWiNFO](https://www.hwinfo.com) with *Shared Memory Support* switched on. [All changes](CHANGELOG.md)
 
@@ -37,6 +38,7 @@ BirdBar is made from **[Smooth](https://github.com/fursonek/smooth)** by fursone
 - **Encrypted** clipboard list
 - **Left out:** AI limits, GitHub activity, login codes from notifications, other languages
 
+![Dark, with the graphics card](docs/images/dark.jpg)
 ![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.jpg)
 ![Light, with the processor panel](docs/images/light.jpg)
 ![Arabic](docs/images/arabic.jpg)

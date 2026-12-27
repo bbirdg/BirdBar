@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-<p align="center"><img src="docs/images/arabic.jpg" width="100%" alt="BirdBar بالعربي: كرت الشاشة واللوحة الرئيسية وقائمة ابدأ فوق الشريط"></p>
+<p align="center"><img src="docs/images/film.webp" width="100%" alt="BirdBar أثناء العمل: كرت الشاشة واللوحة الرئيسية وصورة تُفلت على الرسام، ثم المظهر الفاتح والعربية"></p>
 <h1 align="center">BirdBar</h1>
 <p align="center" dir="rtl">شريط زجاجي عائم لويندوز 11، بدل شريط المهام.<br>مجاني، مفتوح المصدر، بدون حساب وبدون تتبّع.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-ar.png" height="76" alt="حمّل BirdBar مجاناً لويندوز 11"></a></p>
@@ -28,11 +28,12 @@
 
 <p align="center"><a href="https://github.com/fursonek/smooth"><b>صفحة Smooth، المشروع الأصلي</b></a> · <a href="README.md">English</a></p>
 
-## ما الجديد في 1.2؟
+## ما الجديد؟
 
 - **كرت الشاشة** على الشريط: الاستخدام والحرارة والذاكرة والمروحة
 - **لوحة المعالج:** اسمه وسرعته وحرارته ومروحته
-- **أيقونة بجانب ساعة ويندوز** إذا كان الشريط على الشاشات الأخرى فقط
+- **أفلت ملفاً** على برنامج في الشريط ليفتحه
+- **الثواني** في الساعة، و**الإسبات**، وخيار لإخفاء الظلال
 
 حرارة المعالج ومروحته تحتاج برنامج [HWiNFO](https://www.hwinfo.com) مع تفعيل Shared Memory Support. [كل التغييرات](CHANGELOG.md)
 
@@ -46,6 +47,7 @@
 - **قائمة ما نسخته** مشفّرة
 - **ما حذفته:** حدود الذكاء الاصطناعي، ونشاط GitHub، ورموز الدخول من الإشعارات، وأغلب اللغات
 
+![BirdBar بالعربي](docs/images/arabic.jpg)
 ![البحث والحافظة والإعدادات وصوت كل برنامج والطقس](docs/images/more.jpg)
 
 ## هل هو آمن؟

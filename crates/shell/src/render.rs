@@ -200,6 +200,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-keyboard" => What::Menu(Menu::Keyboard),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-power" => What::Menu(Menu::Power),
         "menu-clear" => What::Menu(Menu::Clear),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
@@ -374,7 +375,7 @@ fn new_version(newer: bool) -> Update {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
-    for i in (1..=14).rev() {
+    for i in (1..=if st.cfg.look.shadows { 14 } else { 0 }).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
@@ -476,6 +477,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();
     st.monitors = 2;
+    st.can_hibernate = true;
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,

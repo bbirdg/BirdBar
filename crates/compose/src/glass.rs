@@ -41,6 +41,7 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    shadow_on: bool,
 }
 
 impl GlassStyle {
@@ -55,7 +56,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, shadow_on: strength > 0.0 })
     }
 }
 
@@ -254,6 +255,7 @@ impl Glass {
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
+        self.shadow.SetIsVisible(s.shadow_on)?;
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
@@ -297,6 +299,18 @@ impl Glass {
                 continue;
             }
             drive(&self.gfx.compositor, &self.props, NAMES[i], a, target[i], spring, now)?;
+        }
+        Ok(())
+    }
+    /// Put what has arrived where it belongs once more. A spring that runs while the screen is off can get
+    /// stuck on its way, and nothing tells.
+    pub fn settle(&self) -> Result<()> {
+        let now = Instant::now();
+        for (a, name) in self.values.borrow_mut().iter_mut().zip(NAMES) {
+            if a.settled(now) {
+                let to = a.target();
+                drive(&self.gfx.compositor, &self.props, name, a, to, None, now)?;
+            }
         }
         Ok(())
     }

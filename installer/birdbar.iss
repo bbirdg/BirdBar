@@ -30,6 +30,9 @@ WizardStyle=modern dynamic
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
+; Protects setups with administrator rights. Everything started from here would inherit it, so the bar and all that is opened from it could not
+; follow folder links (junctions) that were made without those rights.
+RedirectionGuard=no
 UsePreviousLanguage=yes
 
 [Languages]
@@ -138,11 +141,28 @@ begin
     SaveStringToFile(Dir + '\config.toml', '[general]' + #10 + 'language = "' + ActiveLanguage() + '"' + #10, False);
 end;
 
+{ Not as our child: a copy that was started by an older setup hands its restrictions on to the setup it starts, and so to the new copy. }
+procedure StartBar(const Exe: String);
+var
+  Code, I: Integer;
+begin
+  if Exec(ExpandConstant('{win}\explorer.exe'), '"' + Exe + '"', '', SW_SHOWNORMAL, ewNoWait, Code) then
+    for I := 1 to 50 do
+    begin
+      { The window of a running copy that hears about the system. }
+      if FindWindowByClassName('BirdBarHost') <> 0 then
+        Exit;
+      Sleep(200);
+    end;
+  { No Explorer, no answer. }
+  Exec(Exe, '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 { After an update the bar is back, with the new version or, if that did not work, with the old one. }
 procedure DeinitializeSetup();
 var
   Exe: String;
-  Code, I: Integer;
+  I: Integer;
 begin
   if not (Updating() and Begun) then
     Exit;
@@ -154,7 +174,7 @@ begin
       Break;
     Sleep(200);
   end;
-  Exec(Exe, '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+  StartBar(Exe);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

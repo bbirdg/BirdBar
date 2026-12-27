@@ -143,6 +143,8 @@ pub struct General {
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
     pub clock: Clock,
+    /// On the bar.
+    pub seconds: bool,
     pub week_starts_monday: bool,
     /// Ask GitHub once a day whether there is a new version.
     pub updates: bool,
@@ -156,6 +158,7 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    pub shadows: bool,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -284,6 +287,7 @@ impl Default for General {
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
+            seconds: false,
             week_starts_monday: true,
             updates: true,
             welcomed: false,
@@ -296,6 +300,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            shadows: true,
             accent: "#3ea0ff".into(),
             font: "BlackBird Sans".into(),
             style: MotionStyle::Springy,
@@ -455,6 +460,7 @@ mod tests {
         c.bar.pins = Some(vec!["a".into()]);
         assert!(!Config::parse("[bar]\nscreens = \"main\"").bar.floating_panels);
         c.bar.floating_panels = true;
+        (c.general.seconds, c.look.shadows, c.bar.temperatures) = (true, false, false);
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

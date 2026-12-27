@@ -53,6 +53,8 @@ struct Time {
 }
 impl Time {
     fn read(say: Say, tok: &str) -> Option<Time> {
+        // An `@` may be written together with the time: `@3pm`.
+        let tok = tok.strip_prefix('@').unwrap_or(tok);
         // Some languages put an ending behind it: 15:30'da.
         let tok = tok.split_once(['\'', '’']).filter(|t| !t.1.is_empty() && t.1.chars().all(char::is_alphabetic)).map_or(tok, |t| t.0);
         let tok = say.iter().flat_map(|w| &w.particles).filter_map(|p| tok.strip_suffix(p)).min_by_key(|t| t.len()).unwrap_or(tok);
@@ -201,7 +203,7 @@ fn read(say: Say, text: &str, today: Date, page: Date) -> Option<Entry> {
         text = narrow(&text).split_whitespace().map(|p| apart(w, p) + " ").collect();
     }
     let toks: Vec<&str> = text.split_whitespace().collect();
-    let low: Vec<String> = toks.iter().map(|t| plain(t).trim_matches([',', ';']).to_lowercase()).collect();
+    let low: Vec<String> = toks.iter().map(|t| plain(t).trim_start_matches([',', ';']).trim_end_matches([',', ';', '.']).to_lowercase()).collect();
     let mut day = None;
     let mut minutes = None;
     // The places of the words that make the title.
@@ -305,9 +307,12 @@ fn length(say: Say, text: &str) -> Option<i64> {
         Some(())
     };
     let mut last = ' ';
-    for c in t.chars() {
+    let mut chars = t.chars().peekable();
+    while let Some(c) = chars.next() {
         let before = std::mem::replace(&mut last, c);
-        if c.is_ascii_digit() {
+        // A fraction can start a number (".5h", "1h .5m"), but the comma in "1h,30m" separates units.
+        let fraction = matches!(c, '.' | ',') && before.is_whitespace() && chars.peek().is_some_and(char::is_ascii_digit);
+        if c.is_ascii_digit() || fraction {
             if !unit.is_empty() {
                 flush(&mut num, &mut unit)?;
             } else if !num.is_empty() && before.is_whitespace() {
@@ -351,6 +356,23 @@ mod tests {
         assert_eq!(p("Buy 2 tickets"), Some(("Buy 2 tickets".into(), t, None)));
         assert_eq!(p("15:00"), None);
         assert_eq!(p("  "), None);
+    }
+    #[test]
+    fn the_words_that_go_with_a_day_or_a_time() {
+        // https://github.com/fursonek/smooth/issues/647
+        let t = Date::new(2026, 12, 24); // Thursday
+        let p = |s: &str| read(&some(), s, t, t).map(|e| (e.title, e.day, e.minutes));
+        assert_eq!(p("Exam on Friday"), Some(("Exam".into(), t.add(1), None)));
+        assert_eq!(p("Exam this Friday"), Some(("Exam".into(), t.add(1), None)));
+        assert_eq!(p("Exam next Friday"), Some(("Exam".into(), t.add(1), None)));
+        // "next" does not say which of the coming Thursdays, so it stays the nearest one.
+        assert_eq!(p("Exam next Thursday"), Some(("Exam".into(), t.add(7), None)));
+        let both = say(&["en", "pl"]);
+        let q = |s: &str| read(&both, s, t, t).map(|e| (e.title, e.day, e.minutes));
+        assert_eq!(q("Egzamin w ten piątek"), Some(("Egzamin".into(), t.add(1), None)));
+        assert_eq!(p("Dentist 3 p.m."), Some(("Dentist".into(), t, Some(900))));
+        assert_eq!(p("Dentist @3pm"), Some(("Dentist".into(), t, Some(900))));
+        assert_eq!(p("Dentist tomorrow."), Some(("Dentist".into(), t.add(1), None)));
     }
     #[test]
     fn a_price_is_not_a_time() {
@@ -458,12 +480,17 @@ mod tests {
             ("5/10m", 0),
             ("1 30m", 0),
             ("1h, 30m", 5400),
+            ("5m.", 300),
+            ("1h,30m", 5400),
+            ("1h .5m", 3630),
+            (",5 min", 30),
             ("5 m", 300),
             ("5m!", 300),
         ] {
             assert_eq!(length(&some(), s).unwrap_or(0), v, "{s}");
         }
-        for (s, v) in [("timer 10m", 600), ("Minutnik 1h 30m", 5400), ("مؤقت 10 دقائق", 600), ("موقّت ٢٥", 1500), ("تايمر 1:30", 90), ("timer", 0), ("timers 10", 0)] {
+        for (s, v) in [("timer .5h", 1800), ("timer 10m", 600), ("Minutnik 1h 30m", 5400), ("مؤقت 10 دقائق", 600), ("موقّت ٢٥", 1500), ("تايمر 1:30", 90), ("timer", 0), ("timers 10", 0)]
+        {
             assert_eq!(timer(s).unwrap_or(0), v, "{s}");
         }
     }

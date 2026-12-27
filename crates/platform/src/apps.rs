@@ -182,7 +182,7 @@ fn steam_libs() -> Vec<PathBuf> {
     let Some(root) = reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath") else { return vec![] };
     let mut libs = vec![PathBuf::from(&root)];
     if let Ok(t) = std::fs::read_to_string(PathBuf::from(&root).join("steamapps/libraryfolders.vdf")) {
-        libs.extend(vdf(&t, "path").into_iter().map(|p| PathBuf::from(p.replace("\\\\", "\\"))));
+        libs.extend(vdf(&t, "path").into_iter().map(PathBuf::from));
     }
     let mut seen = std::collections::HashSet::new();
     libs.retain(|p| seen.insert(p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()));
@@ -365,6 +365,46 @@ pub fn launch(id: &str, admin: bool) -> bool {
     crate::util::run(&if direct { id.to_string() } else { format!("shell:AppsFolder\\{id}") }, "", admin)
 }
 
+/// Whether files can be handed to it. A game of Steam is a link, and Explorer shows files but opens none itself.
+pub fn opens_files(id: &str) -> bool {
+    !id.starts_with("steam:") && id != smooth_core::tasks::EXPLORER
+}
+/// Open files with an app. `exe` is what its windows belong to, for an app that Windows has no entry for.
+pub fn open_files(id: &str, exe: &str, files: &[String]) -> bool {
+    let args = |own: &str| smooth_core::tasks::arguments(own, files);
+    // A program, or a shortcut, which adds its own arguments by itself.
+    if id.contains(":\\") {
+        return crate::util::run(id, &args(""), false);
+    }
+    if id.contains('!') {
+        // It says yes to the usual way, but may open without the picture.
+        if id.starts_with("Microsoft.ScreenSketch_") && files.iter().all(|f| open_with(f, "screensketch")) {
+            return true;
+        }
+        return packaged(id, files, &args("")).is_ok();
+    }
+    let (target, own) = behind(id);
+    if target.contains(":\\") {
+        return crate::util::run(&target, &args(&own), false);
+    }
+    !exe.is_empty() && crate::util::run(exe, &args(""), false)
+}
+/// Apps from the Store get files from Windows, if they have said that they open such ones. The others may still
+/// look at their arguments.
+fn packaged(id: &str, files: &[String], args: &str) -> Result<()> {
+    unsafe {
+        let m: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
+        let id = HSTRING::from(id);
+        let open = || -> Result<u32> {
+            let ids: Vec<_> = files.iter().map(|f| ILCreateFromPathW(&HSTRING::from(f))).filter(|p| !p.is_null()).collect();
+            let all = SHCreateShellItemArrayFromIDLists(&ids.iter().map(|p| *p as *const _).collect::<Vec<_>>());
+            ids.iter().for_each(|p| ILFree(Some(*p)));
+            m.ActivateForFile(&id, &all?, w!("open"))
+        };
+        open().or_else(|_| m.ActivateApplication(&id, &HSTRING::from(args), AO_NONE)).map(|_| ())
+    }
+}
+
 /// What is pinned to the Windows taskbar, in its order.
 pub fn taskbar_pins() -> Vec<Shortcut> {
     let blob = reg_bytes(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband", "Favorites").unwrap_or_default();
@@ -444,17 +484,6 @@ fn link_target(lnk: &str) -> Option<String> {
     unsafe {
         let i: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(lnk), None).ok()?;
         Some(prop(&i, &PKEY_Link_TargetParsingPath)).filter(|t| !t.is_empty())
-    }
-}
-
-/// Put a shortcut to a program in a folder.
-pub fn write_link(at: &Path, exe: &str, args: &str, about: &str) -> Result<()> {
-    unsafe {
-        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        l.SetPath(&HSTRING::from(exe))?;
-        l.SetArguments(&HSTRING::from(args))?;
-        l.SetDescription(&HSTRING::from(about))?;
-        l.cast::<IPersistFile>()?.Save(&HSTRING::from(at.as_os_str()), true)
     }
 }
 
@@ -615,7 +644,13 @@ mod tests {
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let windows = std::env::var("SystemRoot").unwrap();
         let at = std::env::temp_dir().join(format!("smooth-arguments-{}.lnk", std::process::id()));
-        write_link(&at, &format!(r"{windows}\System32\cmd.exe"), r#"/k dir "%SystemRoot%\Fonts""#, "").unwrap();
+        let save = || unsafe {
+            let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            l.SetPath(&HSTRING::from(format!(r"{windows}\System32\cmd.exe")))?;
+            l.SetArguments(w!(r#"/k dir "%SystemRoot%\Fonts""#))?;
+            l.cast::<IPersistFile>()?.Save(&HSTRING::from(at.as_os_str()), true)
+        };
+        save().unwrap();
         let (target, args) = behind(&at.to_string_lossy());
         let _ = std::fs::remove_file(&at);
         assert_eq!(target.to_lowercase(), format!(r"{windows}\System32\cmd.exe").to_lowercase());

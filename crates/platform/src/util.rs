@@ -313,7 +313,7 @@ pub fn user_name() -> String {
 }
 
 pub mod session {
-    //! Lock, sleep, sign out, restart, shut down.
+    //! Lock, sleep, hibernate, sign out, restart, shut down.
     use windows::core::*;
     use windows::Win32::Foundation::*;
     use windows::Win32::Security::*;
@@ -346,6 +346,15 @@ pub mod session {
     pub fn sleep() {
         let _ = allow();
         std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) });
+    }
+    /// Whether this computer can, and nobody has switched it off.
+    pub fn can_hibernate() -> bool {
+        let mut c = SYSTEM_POWER_CAPABILITIES::default();
+        unsafe { GetPwrCapabilities(&mut c) && c.SystemS4 && c.HiberFilePresent }
+    }
+    pub fn hibernate() {
+        let _ = allow();
+        std::thread::spawn(|| unsafe { SetSuspendState(true, false, false) });
     }
     pub fn restart() {
         let _ = allow();

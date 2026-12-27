@@ -37,10 +37,47 @@ pub fn opened<'a>(before: &'a [Task], now: &'a [Task]) -> impl Iterator<Item = &
     now.iter().filter(|t| !t.windows.is_empty() && !before.iter().any(|b| b.id == t.id && !b.windows.is_empty()))
 }
 
+/// Put `hwnd` at the front of the most-recently-used list, without duplicates.
+pub fn record_mru(mru: &mut Vec<isize>, hwnd: isize) {
+    if hwnd == 0 || mru.first() == Some(&hwnd) {
+        return;
+    }
+    mru.retain(|&h| h != hwnd);
+    mru.insert(0, hwnd);
+    mru.truncate(128);
+}
+
+/// Order windows for Alt+Tab: most recently used first, then anything never activated in stacking order.
+pub fn switch_order(wins: &[isize], mru: &[isize]) -> Vec<isize> {
+    let mut out = Vec::with_capacity(wins.len());
+    for &h in mru {
+        if wins.contains(&h) && !out.contains(&h) {
+            out.push(h);
+        }
+    }
+    for &h in wins {
+        if !out.contains(&h) {
+            out.push(h);
+        }
+    }
+    out
+}
+
 /// The window of an app to bring forward when one of its messages is clicked: the one in use, or else the
 /// one that was used last. `windows` are front to back.
 pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
     windows.iter().find(|w| **w == active).or(windows.first()).copied()
+}
+
+/// The arguments that make a program open files: its own come first, then every path in quotes.
+pub fn arguments(own: &str, files: &[String]) -> String {
+    let quoted = files.iter().map(|f| {
+        // A backslash before the last quote would make that a part of the path, as in `"C:\"`.
+        let end = f.len() - f.trim_end_matches('\\').len();
+        format!("\"{f}{}\"", "\\".repeat(end))
+    });
+    let own = Some(own.trim().to_string()).filter(|o| !o.is_empty());
+    own.into_iter().chain(quoted).collect::<Vec<_>>().join(" ")
 }
 
 /// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
@@ -162,6 +199,25 @@ pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &
     (s.program.is_empty() && !s.file.is_empty() && !apps.iter().any(|a| a.0.eq_ignore_ascii_case(aumid))).then_some(&s.file)
 }
 
+/// Reconciles a resolved app ID with a pinned `.lnk` shortcut key when there is an unambiguous match.
+/// Prefers an exact pinned ID, then a single pinned shortcut whose `id` matches `resolved` (case-insensitively).
+pub fn reconcile_pin<'a>(resolved: &'a str, pins: &'a [String], shortcuts: &'a [Shortcut]) -> &'a str {
+    if resolved.is_empty() {
+        return resolved;
+    }
+    if let Some(exact) = pins.iter().find(|p| p.eq_ignore_ascii_case(resolved)) {
+        return exact.as_str();
+    }
+    let mut matches = shortcuts.iter().filter(|s| s.id.eq_ignore_ascii_case(resolved) && !s.file.is_empty() && pins.iter().any(|p| p.eq_ignore_ascii_case(&s.file)));
+    let Some(first) = matches.next() else {
+        return resolved;
+    };
+    if !matches.all(|s| s.file.eq_ignore_ascii_case(&first.file)) {
+        return resolved;
+    }
+    pins.iter().find(|p| p.eq_ignore_ascii_case(&first.file)).map_or(resolved, String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +250,12 @@ mod tests {
         // Already in front: that one stays, instead of the next one coming or it being put away.
         assert_eq!(to_show(&[1], 1), Some(1));
         assert_eq!(to_show(&[1, 2], 2), Some(2));
+    }
+    #[test]
+    fn files_are_handed_over_in_quotes() {
+        assert_eq!(arguments("", &s(&[r"C:\a b\c.txt"])), r#""C:\a b\c.txt""#);
+        assert_eq!(arguments(" --profile=\"One Two\" ", &s(&[r"C:\a.txt", r"D:\b.txt"])), r#"--profile="One Two" "C:\a.txt" "D:\b.txt""#);
+        assert_eq!(arguments("", &s(&[r"C:\", r"D:\x"])), r#""C:\\" "D:\x""#, "a disk keeps its quote");
     }
     #[test]
     fn apps_that_were_opened() {
@@ -259,6 +321,24 @@ mod tests {
         assert_eq!(own_shortcut("Browser.UserData.Profile3", &shortcuts, &apps), None);
     }
     #[test]
+    fn reconcile_pin_attaches_resolved_app_to_single_lnk_pin() {
+        let chrome_lnk = r"C:\Pins\Google Chrome.lnk";
+        let alt_lnk = r"C:\Pins\Google Chrome Alt.lnk";
+        let pwa_lnk = r"C:\Pins\WebApp.lnk";
+        let shortcuts = [Shortcut { id: "Chrome".into(), program: String::new(), file: chrome_lnk.into() }, Shortcut { id: "Chrome._crx_pwa".into(), program: String::new(), file: pwa_lnk.into() }];
+        // Reconciles when the single matching shortcut file is pinned.
+        assert_eq!(reconcile_pin("chrome", &s(&[chrome_lnk]), &shortcuts), chrome_lnk);
+        // Exact pinned ID takes precedence over a matching .lnk shortcut.
+        assert_eq!(reconcile_pin("Chrome", &s(&[chrome_lnk, "Chrome"]), &shortcuts), "Chrome");
+        // Distinct PWA/profile pin does not capture the main app ID.
+        assert_eq!(reconcile_pin("Chrome", &s(&[pwa_lnk]), &shortcuts), "Chrome");
+        // Empty input stays empty.
+        assert_eq!(reconcile_pin("", &s(&[chrome_lnk]), &shortcuts), "");
+        // Ambiguous pinned aliases sharing the same resolved ID are left untouched.
+        let ambiguous = [Shortcut { id: "Chrome".into(), program: String::new(), file: chrome_lnk.into() }, Shortcut { id: "Chrome".into(), program: String::new(), file: alt_lnk.into() }];
+        assert_eq!(reconcile_pin("Chrome", &s(&[chrome_lnk, alt_lnk]), &ambiguous), "Chrome");
+    }
+    #[test]
     fn pins_that_come_late_still_lead() {
         let w = [(1, "c".to_string()), (2, "x".into()), (3, "a".into())];
         let mut o = vec![];
@@ -297,5 +377,21 @@ mod tests {
         assert_eq!(match_app("", r"C:\L\Discord\app-1.0\Tool.exe", &apps), None);
         assert_eq!(match_app("Unknown", r"C:\L\tool.exe", &apps), None);
         assert_eq!(match_app("", "", &[("a", "")]), None);
+    }
+
+    #[test]
+    fn mru_orders_switcher_ahead_of_topmost_windows() {
+        let (pip, browser, game, closed) = (1, 2, 3, 4);
+        let mut mru = vec![];
+        record_mru(&mut mru, 0);
+        assert!(mru.is_empty());
+        record_mru(&mut mru, game);
+        record_mru(&mut mru, browser);
+        record_mru(&mut mru, closed);
+        assert_eq!(switch_order(&[pip, browser, game], &mru), vec![browser, game, pip]);
+        // Re-activating moves it to the front without duplicating it.
+        record_mru(&mut mru, game);
+        assert_eq!(mru, vec![game, closed, browser]);
+        assert_eq!(switch_order(&[pip, browser, game], &mru), vec![game, browser, pip]);
     }
 }

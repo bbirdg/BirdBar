@@ -84,6 +84,14 @@ pub fn stamp(secs: i64) -> String {
     format!("{} {:02}{:02}{:02}", Date::of(secs).key(), s / 3600, s / 60 % 60, s % 60)
 }
 
+/// The time with seconds; `local` is in seconds.
+pub fn with_seconds(local: i64, h24: bool) -> String {
+    let (time, s) = (clock(minutes(local), h24), local.rem_euclid(60));
+    match time.split_once(' ') {
+        Some((time, half)) => format!("{time}:{s:02} {half}"),
+        None => format!("{time}:{s:02}"),
+    }
+}
 pub fn clock(minutes: i64, h24: bool) -> String {
     let (h, m) = (minutes / 60 % 24, minutes % 60);
     if h24 {
@@ -163,6 +171,8 @@ mod tests {
         assert_eq!(clock(0, false), "12:00 AM");
         assert_eq!(clock(13 * 60 + 5, false), "1:05 PM");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");
+        assert_eq!([with_seconds(0, false), with_seconds(0, true)], ["12:00:00 AM", "0:00:00"]);
+        assert_eq!([with_seconds(13 * 3600 + 5 * 60 + 9, false), with_seconds(13 * 3600 + 5 * 60 + 9, true)], ["1:05:09 PM", "13:05:09"]);
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));

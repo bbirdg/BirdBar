@@ -247,6 +247,7 @@ impl App {
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),
+                    Session::Hibernate => util::session::hibernate(),
                     Session::SignOut => util::session::sign_out(),
                     Session::Restart => util::session::restart(),
                     Session::ShutDown => util::session::shut_down(),
@@ -407,7 +408,7 @@ impl App {
         }
     }
 
-    fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
+    pub fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
@@ -454,6 +455,19 @@ impl App {
         self.starts(&id);
         util::thread("launch", move || {
             apps::launch(&id, admin);
+        });
+    }
+    /// Files were dropped on an app: it opens them.
+    pub fn open_files(&mut self, id: String, files: Vec<String>) {
+        self.expect();
+        self.close(false);
+        self.starts(&id);
+        let exe = self.st.wins.iter().find(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.exe.clone()).unwrap_or_default();
+        let (link, name) = (self.link.clone(), self.st.app_name(&id));
+        util::thread("open", move || {
+            if !apps::open_files(&id, &exe, &files) {
+                link.send(jobs::Msg::NotOpened(name));
+            }
         });
     }
     fn timer(&mut self, secs: i64, focus: bool) {

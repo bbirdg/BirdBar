@@ -126,6 +126,7 @@ pub enum Slide {
 pub enum Session {
     Lock,
     Sleep,
+    Hibernate,
     SignOut,
     Restart,
     ShutDown,
@@ -410,6 +411,7 @@ pub struct State {
     /// The screen on which Start is open.
     pub start_on: Option<isize>,
     pub autostart: bool,
+    pub can_hibernate: bool,
 }
 
 impl State {
@@ -491,6 +493,7 @@ impl State {
             monitors: 1,
             start_on: None,
             autostart: false,
+            can_hibernate: false,
         }
     }
     pub fn today(&self) -> Date {
@@ -506,6 +509,15 @@ impl State {
     }
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
+    }
+    /// The one on the bar, and as wide as it can get.
+    pub fn bar_clock(&self) -> (String, String) {
+        use smooth_core::date::{minutes, with_seconds};
+        if self.cfg.general.seconds {
+            (with_seconds(self.now, self.h24()), with_seconds(20 * 3600, self.h24()))
+        } else {
+            (self.clock(minutes(self.now)), self.clock(20 * 60))
+        }
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())

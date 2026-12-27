@@ -4,14 +4,16 @@
 pub fn eval(src: &str, comma: bool) -> Option<f64> {
     let src = crate::arabic::digits(src);
     let s = src.trim().trim_end_matches('=');
-    let s = if comma { s.to_string() } else { ungroup(s) };
+    // Names of functions and of mean the same with capitals.
+    let s = s.to_lowercase();
+    let s = if comma { s } else { ungroup(&s) };
     let s = s.replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*");
-    if !s.chars().any(|c| c.is_ascii_digit()) && !s.contains("pi") {
+    if !s.chars().any(|c| c.is_ascii_digit() || c == 'e') && !s.contains("pi") {
         return None;
     }
     let whole: String = s.split_whitespace().collect();
     // A bare number is not a calculation.
-    if whole.parse::<f64>().is_ok() || !spaced(&s) {
+    if whole == "e" || whole.parse::<f64>().is_ok() || !spaced(&s) {
         return None;
     }
     let mut p = P { c: whole.chars().collect(), i: 0, depth: 0 };
@@ -194,9 +196,15 @@ mod tests {
         ok("2^3^2", "512");
         ok("1-0.9-0.1", "0");
         ok("-sin(pi)", "0");
+        ok("ln(e)", "1");
+        ok("e*e", "7.3890560989");
+        assert_eq!(eval("e", false), None);
         ok("10 000 * 2", "20000");
         ok("1 000 000.5+1", "1000001.5");
         ok(" 2 * ( 3 + 4 ) ", "14");
+        ok("Sqrt(16)", "4");
+        ok("PI-pi", "0");
+        ok("15% OF 80", "12");
         for bad in ["7 11", "2026 12", "10 000", "2 3*4", "4*2 3", "1.5 000+1", "1000 000+1"] {
             assert_eq!(eval(bad, false), None, "{bad}");
         }
