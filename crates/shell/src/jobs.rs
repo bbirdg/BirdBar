@@ -337,7 +337,6 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
     thread("calendars", move || {
         let today = Date::of(os::util::local_now());
         let dir = data_dir().join("calendars");
-        let _ = std::fs::create_dir_all(&dir);
         let copies: Vec<PathBuf> = urls.iter().map(|u| dir.join(format!("{:016x}.ics", hash(u)))).collect();
         // Those of calendars that were taken out of the settings.
         for f in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()).filter(|f| !copies.contains(f)) {
