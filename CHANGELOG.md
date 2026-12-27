@@ -6,40 +6,39 @@ What is under a version here becomes the text of its release.
 
 ### New
 
-- **BirdBar brings its new versions itself.** A note on the bar tells when there is one, and one click installs it. Nothing is installed without that click.
-- **Dates and timers in Arabic**: "موعد بكرة 5 العصر" and "مؤقت 10 دقائق" work, also with Arabic digits.
-- A button that shows the desktop. Turn it on under Settings → Bar.
-- Win+N opens the notifications, Win+Ctrl+V the volume of each app, and Ctrl+Esc opens Start.
-- The setup asks whether to start with Windows, and its language is the language of the program.
+- Updates from inside BirdBar, with one click
+- Dates and timers in Arabic: "موعد بكرة 5 العصر", "مؤقت 10 دقائق"
+- "Show desktop" button (Settings → Bar)
+- Win+N for notifications, Win+Ctrl+V for the volume of each app
+- The setup asks about starting with Windows
 
 ### Better
 
-- The fixes of Smooth 0.6.0 are in.
-- What you copied is kept encrypted. Switching the clipboard list off deletes what is not pinned.
-- Search finds Arabic words with or without hamza and "ال", and towns by their Arabic name.
-- The clock says ص and م in Arabic, and some words are clearer.
+- Your clipboard list is encrypted
+- Arabic search is more forgiving: "اعدادات" finds "الإعدادات", and "الرياض" finds Riyadh
 
 ### Fixed
 
-- The Windows taskbar no longer stays in view after a restart of the PC.
-- Notifications of Windows make their sound again.
-- The Windows key opens one Start menu, and only when it was pressed alone.
-- A copy of more than 500 files is kept whole.
-- A password from a password manager can be pasted into the Wi-Fi field.
-- More Wi-Fi networks connect, and repeating events show on the right days.
-- "Other screens only" is kept when there is just one screen for a while.
+- The Windows taskbar stayed visible after a restart
+- Notification sounds were muted
+- The Windows key could open two Start menus
+- Passwords from a password manager could not be pasted into the Wi-Fi field
+- More bug fixes from Smooth 0.6.0
+
+**Coming from 1.0.0?** Install this one by hand, over the old one. Your settings stay.
 
 ### العربية
 
-- **التحديث من داخل البرنامج.** يخبرك الشريط عند وجود إصدار جديد، وتثبّته بنقرة واحدة. لا يُثبَّت شيء من دون موافقتك.
-- **المواعيد والمؤقتات بالعربية:** اكتب «موعد بكرة 5 العصر» أو «مؤقت 10 دقائق»، وبالأرقام العربية أيضًا.
-- زر لإظهار سطح المكتب، تفعّله من الإعدادات ثم الشريط.
-- يسألك التثبيت عن التشغيل مع Windows، واللغة التي تختارها فيه تصبح لغة البرنامج.
-- قائمة ما نسخته صارت مشفّرة، وإيقافها يحذف كل ما لم تثبّته.
-- البحث يفهم الكلمات بهمزة أو من دونها، ويجد المدن بأسمائها العربية.
-- شريط Windows لم يعد يبقى ظاهرًا بعد إعادة تشغيل الجهاز.
-- عاد صوت إشعارات Windows، وزر Windows يفتح قائمة واحدة فقط.
-- إصلاحات أخرى كثيرة من Smooth 0.6.0.
+- التحديث من داخل البرنامج بنقرة واحدة
+- المواعيد والمؤقتات بالعربية: «موعد بكرة 5 العصر»، «مؤقت 10 دقائق»
+- زر لإظهار سطح المكتب (الإعدادات ← الشريط)
+- قائمة ما نسخته صارت مشفّرة
+- البحث يفهم الكلمات بهمزة أو من دونها، ويجد المدن بأسمائها العربية
+- شريط Windows لم يعد يبقى ظاهرًا بعد إعادة التشغيل
+- عاد صوت الإشعارات، ولم تعد قائمة ابدأ تفتح مرتين
+- إصلاحات أخرى من Smooth 0.6.0
+
+**عندك 1.0.0؟** ثبّت هذا الإصدار فوقه يدويًا هذه المرة فقط. إعداداتك تبقى.
 
 ## BirdBar 1.0.0
 
