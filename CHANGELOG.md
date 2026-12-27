@@ -14,7 +14,7 @@ What is under a version here becomes the text of its release.
 
 ### Better
 
-- Everything new in Smooth 0.6.0 is in.
+- The fixes of Smooth 0.6.0 are in.
 - What you copied is kept encrypted. Switching the clipboard list off deletes what is not pinned.
 - Search finds Arabic words with or without hamza and "ال", and towns by their Arabic name.
 - The clock says ص and م in Arabic, and some words are clearer.
@@ -39,7 +39,7 @@ What is under a version here becomes the text of its release.
 - البحث يفهم الكلمات بهمزة أو من دونها، ويجد المدن بأسمائها العربية.
 - شريط Windows لم يعد يبقى ظاهرًا بعد إعادة تشغيل الجهاز.
 - عاد صوت إشعارات Windows، وزر Windows يفتح قائمة واحدة فقط.
-- إصلاحات أخرى كثيرة، منها كل ما جاء في Smooth 0.6.0.
+- إصلاحات أخرى كثيرة من Smooth 0.6.0.
 
 ## BirdBar 1.0.0
 
