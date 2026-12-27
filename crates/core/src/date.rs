@@ -89,7 +89,7 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     if h24 {
         format!("{h}:{m:02}")
     } else {
-        format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+        format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, crate::i18n::half(h >= 12))
     }
 }
 
@@ -103,46 +103,43 @@ pub fn countdown(secs: i64) -> String {
     }
 }
 
-/// `15m`, `3h`: a number and the letter for its unit, the same everywhere.
-fn unit(n: i64, letter: &'static str) -> String {
-    let gap = if crate::i18n::arabic() { " " } else { "" };
-    format!("{n}{gap}{}", crate::i18n::tr(letter))
-}
-fn two(a: String, n: i64, letter: &'static str) -> String {
-    if n > 0 {
-        format!("{a} {}", unit(n, letter))
+/// `4h 13m`, or `4h` when nothing is left for the second one.
+fn two(a: i64, of: char, b: i64, off: char) -> String {
+    if b > 0 {
+        format!("{a}{of} {b}{off}")
     } else {
-        a
+        format!("{a}{of}")
     }
 }
-/// `4h 13m`, `2h`, `8m`, `20s`.
+/// `4h 13m`, `2h`, `8m`, `20s`. For the eyes, see `i18n::span`.
 pub fn span(secs: i64) -> String {
     if (1..60).contains(&secs) {
-        return unit(secs, "s");
+        return format!("{secs}s");
     }
     let m = (secs.max(0) + 30) / 60;
     if m >= 1440 {
-        two(unit(m / 1440, "d"), m / 60 % 24, "h")
+        two(m / 1440, 'd', m / 60 % 24, 'h')
     } else if m >= 60 {
-        two(unit(m / 60, "h"), m % 60, "m")
+        two(m / 60, 'h', m % 60, 'm')
     } else {
-        unit(m, "m")
-    }
-}
-/// Only the largest unit, for how long ago something was: `8m`, `3h`, `2d`.
-pub fn rough(secs: i64) -> String {
-    match secs {
-        86400.. => unit(secs / 86400, "d"),
-        3600.. => unit(secs / 3600, "h"),
-        _ => unit(secs / 60, "m"),
+        format!("{m}m")
     }
 }
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
-        61..3600 if secs % 60 != 0 => two(unit(secs / 60, "m"), secs % 60, "s"),
+        61..3600 => two(secs / 60, 'm', secs % 60, 's'),
         _ => span(secs),
+    }
+}
+
+/// Only the largest unit, for how long ago something was: `8m`, `3h`, `2d`.
+pub fn rough(secs: i64) -> String {
+    match secs {
+        86400.. => format!("{}d", secs / 86400),
+        3600.. => format!("{}h", secs / 3600),
+        _ => format!("{}m", secs / 60),
     }
 }
 

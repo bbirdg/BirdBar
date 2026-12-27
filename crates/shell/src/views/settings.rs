@@ -2,8 +2,9 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
-use smooth_core::date::span;
-use smooth_core::i18n::tr;
+use smooth_core::date::minutes;
+use smooth_core::i18n::{span, tr};
+use smooth_core::release::Version;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -38,8 +39,10 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, ty::HEAD, 600, c.text);
     nav.cut_top(6.0);
+    // On a small screen the panel is lower, and the last page has to be reached all the same.
+    let row = (nav.h / Page::ALL.len() as f32).min(40.0);
     for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+        let r = nav.cut_top(row).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
@@ -77,7 +80,7 @@ struct List<'u, 'a, 'p> {
     dry: bool,
 }
 
-type Pick<'x> = (&'x str, bool, Change);
+pub type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
     fn section(&mut self, s: &str) {
@@ -124,9 +127,8 @@ impl List<'_, '_, '_> {
         let w = if even <= most * 0.8 && even + beside <= self.a.w - 2.0 * ROW_PAD { even } else { words.iter().sum::<f32>().min(most) };
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
-        let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
         let from = self.ui.out.spots.len();
-        self.ui.segments(r, &v);
+        self.ui.segments(r, &items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect::<Vec<_>>());
         // Whoever cannot see the row hears which one it is.
         self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
     }
@@ -174,6 +176,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Network => tr("Network"),
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::ShowDesktop => tr("Show desktop"),
     }
 }
 
@@ -183,15 +186,15 @@ fn rows(l: &mut List, p: Page) {
     match p {
         Page::General => {
             l.section(tr("Basics"));
-            l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "العربية" => Lang::Ar, "Polski" => Lang::Pl));
+            l.pick(tr("Language"), "", &languages(&cfg.general.language));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
-            l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12));
+            l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
-            l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {
             l.section(tr("Glass"));
@@ -236,7 +239,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(
                 tr("Hide by itself"),
-                tr("Touch the edge of the screen to bring it back"),
+                tr("Touch the screen edge to bring it back"),
                 picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
             );
             match cfg.bar.hide {
@@ -326,7 +329,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Taken over from Windows"));
-            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
+            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(
@@ -341,8 +344,10 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
                 ("Win + A", tr("Quick settings")),
+                ("Win + N", tr("Notifications")),
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("Clipboard")),
+                ("Win + Ctrl + V", tr("Sound")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),
@@ -365,6 +370,9 @@ fn rows(l: &mut List, p: Page) {
                     for t in st.towns.iter().take(6) {
                         l.button(&t.name, &t.region, tr("Choose"), Act::Town(t.clone()));
                     }
+                    if st.no_town && st.draft(Field::Town).trim().chars().count() >= 2 {
+                        l.note(tr("No town of that name. Its English name may work."));
+                    }
                 }
             }
             l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
@@ -386,19 +394,37 @@ fn rows(l: &mut List, p: Page) {
         Page::Privacy => {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-            l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            l.toggle(tr("Remember what I copy"), tr("Kept encrypted. Switching it off deletes what is not pinned"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("Nothing by itself. Only if you switch it on: weather (Open-Meteo) and calendars at the addresses you add. Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo) and calendars at the addresses you add. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
             l.section(smooth_core::APP);
-            l.row(&format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")), tr("Made from Smooth 0.5.0 by fursonek and contributors"), 0.0);
+            let u = &st.update;
+            let title = format!("{} {}", tr("Version"), Version::own());
+            let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
+            match (&u.stage, u.newer()) {
+                (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
+                (_, Some(r)) => l.button(&title, &tr("BirdBar {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+                (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
+                (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
+                (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
+                (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
+            }
+            l.toggle(tr("Look for new versions"), tr("Asks GitHub once a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.note(tr("Made from Smooth 0.6.0 by fursonek and contributors"));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
-            l.button(tr("Newest version"), tr("Opens the page in your browser"), tr("Open"), Act::Url(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest").into()));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
+}
+
+/// What the interface can speak, each in its own words.
+pub fn languages(now: &str) -> Vec<Pick<'static>> {
+    let one = |code: &'static str, name| -> Pick<'static> { (name, now == code, Rc::new(move |c: &mut Config| c.general.language = code.into())) };
+    let all = smooth_core::i18n::locales().iter().map(|l| one(l.code, l.name()));
+    [one(smooth_core::i18n::AUTO, tr("Automatic"))].into_iter().chain(all).collect()
 }
 
 fn accent(l: &mut List) {

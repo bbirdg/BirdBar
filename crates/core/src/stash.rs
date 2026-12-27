@@ -1,7 +1,7 @@
-//! What was copied, newest first: texts, files, pictures, codes from messages.
+//! What was copied, newest first: texts, files, pictures.
 use crate::color::Color;
 use crate::i18n::tr;
-use crate::search::fold;
+use crate::search::folded;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -125,7 +125,7 @@ impl StashItem {
         if self.link().is_some() {
             t += "\nlink";
         }
-        t.chars().map(fold).collect()
+        folded(&t)
     }
     fn weight(&self) -> u64 {
         match &self.kind {
@@ -232,7 +232,7 @@ impl Stash {
     }
     /// What fits a query, pinned ones first, then the newest. Every word has to be in there somewhere.
     pub fn find(&self, query: &str, sort: Sort) -> Vec<u64> {
-        let words: Vec<String> = query.split_whitespace().map(|w| w.chars().map(fold).collect()).collect();
+        let words: Vec<String> = query.split_whitespace().map(folded).collect();
         let mut v: Vec<&StashItem> = self.items.iter().filter(|i| i.is(sort)).collect();
         if !words.is_empty() {
             v.retain(|i| {

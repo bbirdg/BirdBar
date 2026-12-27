@@ -20,8 +20,11 @@ pub fn draw(ui: &mut Ui, step: u8) {
     match step {
         0 => {
             bird(ui.p, c.text, rect(a.x, a.y, 44.0, 44.0));
+            // Each in its own words, for whoever cannot read the rest.
+            let now = smooth_core::i18n::language_code();
+            ui.segments(rect(a.right() - 250.0, a.y + 5.0, 250.0, 34.0), &super::settings::languages(now)[1..].iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect::<Vec<_>>());
             a.cut_top(62.0);
-            ui.text(&format!("{} {}", tr("This is"), smooth_core::APP), a.cut_top(36.0), ty::HERO, 600, c.text);
+            ui.text(&tr("This is {}").replace("{}", smooth_core::APP), a.cut_top(36.0), ty::HERO, 600, c.text);
             a.cut_top(6.0);
             let h = ui.para(tr("A floating bar instead of the taskbar, and one pill in the middle that turns into whatever you need: music, search, notes, a timer."), a, ty::HEAD, c.dim);
             a.cut_top(h + 20.0);
@@ -31,7 +34,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
                     if st.cfg.bar.screens == Screens::Others { tr("The main screen keeps the Windows taskbar, and Windows keeps its keys.") } else { tr("The Windows key opens Start and search") },
                 ),
                 (g::SHIELD, tr("No account, no tracking, everything stays on this PC")),
-                (g::RESTART, tr("Quit at any time and your taskbar comes back")),
+                (g::RESTART, tr("Right-click the clock, then Quit: your taskbar is back")),
             ] {
                 let mut r = a.cut_top(30.0);
                 ui.p.icon(gl, r.cut_left(20.0), 15.0, c.accent);

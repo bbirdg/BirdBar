@@ -10,6 +10,7 @@ use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -26,6 +27,7 @@ pub enum Msg {
     Sound(os::audio::Sound),
     Net(os::net::Net),
     Screens(Vec<os::power::Screen>),
+    Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
     Tray(os::tray::Event),
@@ -48,10 +50,18 @@ pub enum Msg {
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
-    Towns(Vec<Town>),
-    Events(Vec<Event>),
+    /// `None` when nobody knows a town of that name.
+    Towns(Option<Vec<Town>>),
+    /// The addresses they came from, and what was in them.
+    Events(Vec<String>, Vec<Event>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    /// What GitHub knows about new versions.
+    Release(crate::update::Answer),
+    /// So much of the new version has arrived, 0–1.
+    Fetched(f32),
+    /// Its setup is here and as it was published.
+    Updated(Result<PathBuf, String>),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
@@ -90,23 +100,23 @@ impl Link {
 }
 
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.
-pub struct Loader(Sender<String>);
+pub struct Loader(Sender<(String, Option<isize>)>);
 impl Loader {
     pub fn new(link: &Link) -> Loader {
-        let (tx, rx) = channel::<String>();
+        let (tx, rx) = channel::<(String, Option<isize>)>();
         let rx = Arc::new(Mutex::new(rx));
         for _ in 0..4 {
             let (rx, link) = (rx.clone(), link.clone());
             thread("pictures", move || loop {
-                let Ok(key) = rx.lock().unwrap().recv() else { return };
-                let p = crate::icons::load(&key);
+                let Ok((key, window)) = rx.lock().unwrap().recv() else { return };
+                let p = crate::icons::load(&key, window);
                 link.send(Msg::Icon(key, p));
             });
         }
         Loader(tx)
     }
-    pub fn load(&self, key: String) {
-        let _ = self.0.send(key);
+    pub fn load(&self, key: String, window: Option<isize>) {
+        let _ = self.0.send((key, window));
     }
 }
 
@@ -181,18 +191,32 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
     })
 }
 
+#[derive(Clone, Copy)]
+pub struct StatsAsk {
+    pub disks: bool,
+    pub disk_activity: bool,
+    pub top: Option<bool>,
+}
+
 /// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
-pub fn stats(link: &Link) -> Sender<Option<bool>> {
-    let (tx, rx) = channel::<Option<bool>>();
+pub fn stats(link: &Link) -> Sender<StatsAsk> {
+    let (tx, rx) = channel::<StatsAsk>();
     let link = link.clone();
     thread("stats", move || {
         let mut s = os::stats::Sampler::default();
-        while let Ok(mut top) = rx.recv() {
-            while let Ok(t) = rx.try_recv() {
-                top = t;
+        while let Ok(mut ask) = rx.recv() {
+            while let Ok(next) = rx.try_recv() {
+                ask = next;
             }
-            let now = s.sample();
-            link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
+            let now = s.sample(ask.disks, ask.disk_activity);
+            let list = match ask.top {
+                Some(m) => Some(s.top(6, m)),
+                None => {
+                    s.clear_top();
+                    None
+                }
+            };
+            link.send(Msg::Stats(now, list));
         }
     });
     tx
@@ -207,8 +231,12 @@ pub fn apps(link: &Link) {
         link.send(Msg::Pins(os::apps::taskbar_pins()));
         let mut v = os::apps::installed();
         for g in os::apps::steam() {
-            // Steam puts shortcuts of its own into the Start menu.
-            if !v.iter().any(|a| a.name == g.name) {
+            // Keep the Start shortcut and let the manifest supply the game folder.
+            if let Some(a) = v.iter_mut().find(|a| smooth_core::tasks::same_steam_game(&a.id, &a.name, &g.id, &g.name)) {
+                if a.id == g.id && a.place.is_empty() {
+                    a.place = g.place;
+                }
+            } else {
                 v.push(g);
             }
         }
@@ -294,10 +322,14 @@ pub fn weather(link: &Link, t: &Town) {
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
 }
 pub fn towns(link: &Link, name: &str) {
-    let lang = if smooth_core::i18n::polish() { "pl" } else { "en" };
-    let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", smooth_core::search::encode(name));
-    let link = link.clone();
-    thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
+    let (link, name) = (link.clone(), smooth_core::search::encode(name));
+    let own = smooth_core::i18n::language_code();
+    thread("towns", move || {
+        let ask = |l: &str| os::web::get(&format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={l}&name={name}")).map(|j| feeds::towns(&j)).unwrap_or_default();
+        // Each language knows its own names of towns, and nobody has to write them in the one of the interface.
+        let found = [own, "en", "ar"].into_iter().enumerate().filter(|(i, l)| *i == 0 || *l != own).map(|(_, l)| ask(l)).find(|t| !t.is_empty());
+        link.send(Msg::Towns(found));
+    });
 }
 /// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy.
 pub fn calendars(link: &Link, urls: Vec<String>) {
@@ -306,20 +338,24 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
         let today = Date::of(os::util::local_now());
         let dir = data_dir().join("calendars");
         let _ = std::fs::create_dir_all(&dir);
+        let copies: Vec<PathBuf> = urls.iter().map(|u| dir.join(format!("{:016x}.ics", hash(u)))).collect();
+        // Those of calendars that were taken out of the settings.
+        for f in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()).filter(|f| !copies.contains(f)) {
+            let _ = std::fs::remove_file(f);
+        }
         let mut all = vec![];
-        for u in &urls {
-            let copy = dir.join(format!("{:016x}.ics", hash(u)));
+        for (u, copy) in urls.iter().zip(&copies) {
             let text = match os::web::get(u) {
                 Ok(t) if t.contains("BEGIN:VCALENDAR") => {
-                    let _ = smooth_core::store::write_atomic(&copy, t.as_bytes());
+                    let _ = smooth_core::store::write_atomic(copy, t.as_bytes());
                     t
                 }
-                _ => std::fs::read_to_string(&copy).unwrap_or_default(),
+                _ => std::fs::read_to_string(copy).unwrap_or_default(),
             };
             all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
         }
         all.sort_by_key(|e| e.start);
-        link.send(Msg::Events(all));
+        link.send(Msg::Events(urls, all));
     });
 }
 fn hash(s: &str) -> u64 {

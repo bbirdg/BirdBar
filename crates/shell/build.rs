@@ -7,6 +7,8 @@ fn main() {
         .set("ProductName", "BirdBar")
         .set("FileDescription", "BirdBar")
         .set("CompanyName", "BlackBird")
+        .set("OriginalFilename", "birdbar.exe")
+        .set("InternalName", "birdbar")
         .set("LegalCopyright", "Based on Smooth by fursonek and contributors, GPL-3.0");
     if let Err(e) = r.compile() {
         // The program works without it, for those who build without the resource compiler.

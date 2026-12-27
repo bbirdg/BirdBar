@@ -2,10 +2,11 @@
 use smooth_compose::Bitmap;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{AppsOn, Config, Island, Screens};
-use smooth_core::date::Date;
+use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -27,6 +28,8 @@ pub enum What {
     Clips,
     /// The screenshot that was just taken.
     Shot,
+    /// A new version, and what is new in it.
+    Update,
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -154,6 +157,7 @@ pub enum Act {
     EndTask(String),
     EndProcess(u32),
     Window(isize),
+    ShowDesktop,
     CloseWindow(isize),
     Media(os::media::Cmd),
     Timer(i64),
@@ -184,6 +188,7 @@ pub enum Act {
     Result(usize),
     Session(Session),
     Wifi(bool),
+    RefreshWifi,
     Bluetooth(bool),
     Connect(String, bool),
     Disconnect,
@@ -205,6 +210,9 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    /// Ask for a new version now.
+    LookForUpdate,
+    Update,
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -247,7 +255,45 @@ impl Timer {
 pub struct Toast {
     pub note: os::notify::Note,
     pub until: Instant,
+    /// Where a click leads.
+    pub to: To,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum To {
+    /// Whoever sent it.
+    Sender,
+    Update,
+}
+
+/// What is known about new versions.
+#[derive(Clone, Debug, Default)]
+pub struct Update {
+    /// The newest one, which may be the one that is running.
+    pub release: Option<Release>,
+    pub stage: Stage,
+    /// When GitHub answered last, in local time.
+    pub looked: Option<i64>,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Stage {
+    #[default]
+    Rest,
+    Looking,
+    Fetching(f32),
+    /// Its setup has started, and this copy is about to end.
+    Ready,
+    Failed(String),
+}
+impl Update {
+    /// A version newer than this one.
+    pub fn newer(&self) -> Option<&Release> {
+        self.release.as_ref().filter(|r| r.version > Version::own())
+    }
+    pub fn busy(&self) -> bool {
+        matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
+    }
+}
+
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -265,7 +311,8 @@ pub enum Pill {
     Shot,
     Timer,
     Media,
-    Next(usize),
+    /// When it starts, and its title.
+    Next(i64, String),
     Idle,
 }
 
@@ -288,6 +335,7 @@ pub struct State {
     pub attention: HashSet<isize>,
     /// What programs put on their taskbar buttons, by window.
     pub badges: HashMap<isize, Rc<Bitmap>>,
+    pub update: Update,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
@@ -326,6 +374,8 @@ pub struct State {
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
+    /// The last search for a town found none.
+    pub no_town: bool,
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
@@ -379,6 +429,7 @@ impl State {
             active: 0,
             attention: Default::default(),
             badges: Default::default(),
+            update: Update::default(),
             tasks: vec![],
             order: vec![],
             taskbar_pins: vec![],
@@ -411,6 +462,7 @@ impl State {
             tray: vec![],
             weather: None,
             towns: vec![],
+            no_town: false,
             events: vec![],
             own: vec![],
             todos: vec![],
@@ -529,8 +581,8 @@ impl State {
             Pill::Timer
         } else if self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
-        } else if let Some(i) = self.next_event() {
-            Pill::Next(i)
+        } else if let Some((start, title)) = self.next_event() {
+            Pill::Next(start, title.into())
         } else if self.track.is_some() {
             Pill::Media
         } else {
@@ -545,9 +597,12 @@ impl State {
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w))
     }
-    /// An event starting within the hour.
-    fn next_event(&self) -> Option<usize> {
-        self.events.iter().position(|e| !e.all_day && e.start >= self.now - 300 && e.start <= self.now + 3600)
+    /// The first event starting within the hour, own ones included.
+    fn next_event(&self) -> Option<(i64, &str)> {
+        let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
+        // Without a time they are kept at midnight.
+        let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
+        events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
     pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {
@@ -572,7 +627,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         st.main = 1;
         for (hwnd, id, monitor) in [(10, "a", 1), (11, "a", 2), (12, "b", 1)] {
             st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
@@ -595,7 +650,7 @@ mod tests {
     }
     #[test]
     fn an_app_wears_the_badge_of_one_of_its_windows() {
-        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None };
+        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         let task = |windows: &[isize]| Task { id: "a".into(), windows: windows.to_vec(), pinned: true };
         let b = Bitmap::new(1, 1, vec![255; 4]);
@@ -605,7 +660,7 @@ mod tests {
     }
     #[test]
     fn a_holiday_lasts_all_day() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default(), accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
         st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
         for day in [d, d.add(1)] {
@@ -613,5 +668,20 @@ mod tests {
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
         }
         assert!(st.agenda(d.add(2)).is_empty());
+    }
+    #[test]
+    fn the_pill_shows_events_of_your_own() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let d = Date::new(2026, 12, 24);
+        let own = |title: &str, start| OwnEvent { title: title.into(), start };
+        st.now = d.at(14 * 60 + 30);
+        st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
+        assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
+        st.events = vec![Event { title: "Call".into(), place: String::new(), start: d.at(14 * 60 + 45), end: d.at(15 * 60), all_day: false }];
+        assert_eq!(st.pill(), Pill::Next(d.at(14 * 60 + 45), "Call".into()));
+        // One without a time is kept at midnight, and does not start then.
+        st.now = d.at(23 * 60 + 30);
+        st.own = vec![own("Birthday", d.add(1).at(0))];
+        assert_eq!(st.next_event(), None);
     }
 }

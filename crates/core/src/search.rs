@@ -1,33 +1,48 @@
 //! Ranking for Start and Alt+Tab: accent-blind, forgiving, and fast enough to run on every key.
 
+use crate::arabic;
+
 pub fn fold(c: char) -> char {
     match c.to_lowercase().next().unwrap_or(c) {
-        'ą' | 'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'ą' | 'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ă' => 'a',
         'ć' | 'ç' | 'č' => 'c',
+        'ď' | 'đ' => 'd',
         'ę' | 'é' | 'è' | 'ê' | 'ë' | 'ě' => 'e',
         'í' | 'ì' | 'î' | 'ï' => 'i',
-        'ł' => 'l',
+        'ł' | 'ľ' | 'ĺ' => 'l',
         'ń' | 'ñ' | 'ň' => 'n',
-        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' => 'o',
-        'ś' | 'š' | 'ß' => 's',
-        'ú' | 'ù' | 'û' | 'ü' | 'ů' => 'u',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ő' => 'o',
+        'ř' | 'ŕ' => 'r',
+        'ś' | 'š' | 'ß' | 'ș' | 'ş' => 's',
+        'ť' | 'ț' | 'ţ' => 't',
+        'ú' | 'ù' | 'û' | 'ü' | 'ů' | 'ű' => 'u',
         'ź' | 'ż' | 'ž' => 'z',
         'ý' | 'ÿ' => 'y',
-        c => c,
+        c => arabic::letter(c),
     }
 }
 
+/// A text the way it is compared.
+pub fn folded(s: &str) -> String {
+    arabic::plain(s).chars().map(fold).collect()
+}
+/// The Arabic article is written together with its word, and typed or not.
+const THE: [char; 2] = ['ا', 'ل'];
+
 /// Higher is better; `None` when `query` does not match. Every query word must match somewhere.
 pub fn score(query: &str, name: &str) -> Option<i32> {
-    let name: Vec<char> = name.chars().collect();
+    let name: Vec<char> = arabic::digits(name).chars().filter(|c| !arabic::mark(*c)).collect();
     let low: Vec<char> = name.iter().map(|&c| fold(c)).collect();
-    let start = |i: usize| i == 0 || !low[i - 1].is_alphanumeric() || (name[i].is_uppercase() && name[i - 1].is_lowercase()) || (low[i].is_ascii_digit() && !low[i - 1].is_ascii_digit());
+    let word = |i: usize| i == 0 || !low[i - 1].is_alphanumeric();
+    let start =
+        |i: usize| word(i) || (name[i].is_uppercase() && name[i - 1].is_lowercase()) || (low[i].is_ascii_digit() && !low[i - 1].is_ascii_digit()) || (i > 1 && low[i - 2..i] == THE && word(i - 2));
     let mut total = 0;
     let mut any = false;
     for word in query.split_whitespace() {
         any = true;
-        let q: Vec<char> = word.chars().map(fold).collect();
-        total += word_score(&q, &low, &start)?;
+        let q: Vec<char> = folded(word).chars().collect();
+        let bare = q.strip_prefix(&THE).filter(|q| q.len() > 2);
+        total += word_score(&q, &low, &start).or_else(|| word_score(bare?, &low, &start))?;
     }
     any.then_some(total - (low.len() as i32) / 4)
 }
@@ -107,13 +122,14 @@ pub fn as_url(q: &str) -> Option<String> {
     if q.contains(char::is_whitespace) {
         return None;
     }
-    if q.starts_with("https://") || q.starts_with("http://") {
+    if ["https://", "http://"].iter().any(|s| q.get(..s.len()).is_some_and(|b| b.eq_ignore_ascii_case(s))) {
         return (q.len() > 10).then(|| q.to_string());
     }
-    let host = q.split('/').next()?;
-    let tld = host.rsplit('.').next()?;
+    let host = q.split(['/', '?', '#']).next()?;
+    let (host, port) = host.split_once(':').unwrap_or((host, "443"));
+    let tld = host.rsplit('.').next()?.to_ascii_lowercase();
     let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
-    (host.contains('.') && !host.starts_with('.') && known.contains(&tld)).then(|| format!("https://{q}"))
+    (host.contains('.') && !host.starts_with('.') && !host.contains('@') && port.parse::<u16>().is_ok() && known.contains(&tld.as_str())).then(|| format!("https://{q}"))
 }
 
 #[cfg(test)]
@@ -136,10 +152,36 @@ mod tests {
         assert!(score("steam", "Steam") > score("steam", "Steam Support Center"));
     }
     #[test]
+    fn accents_need_not_be_typed() {
+        for (typed, name) in
+            [("priklad", "Příklad"), ("tazky", "Ťažký"), ("dabel", "Ďábel"), ("lubica", "Ľubica"), ("erzsebet furdo", "Erzsébet Fürdő"), ("stiri tari", "Știri Țări"), ("dorde", "Đorđe")]
+        {
+            assert!(score(typed, name).is_some(), "{typed}");
+            assert_eq!(score(typed, name), score(name, name), "{typed}");
+        }
+    }
+    #[test]
+    fn arabic_the_way_people_type_it() {
+        let names = ["الإعدادات السريعة", "الشاشة", "لوحة المفاتيح", "تحديث Windows"];
+        for (typed, name) in [("اعدادات", names[0]), ("الاعدادات", names[0]), ("الشاشه", names[1]), ("شاشة", names[1]), ("المفاتيح", names[2]), ("مُفاتيح", names[2]), ("تحديث", names[3])]
+        {
+            assert_eq!(best(typed, &names), Some(name), "{typed}");
+        }
+        assert!(score("الإعدادات", "إعدادات").is_some() && score("ال", "إعدادات").is_none());
+        assert!(score("شاشه", "الشاشة") > score("شاشه", "مشاشة"), "behind the article a word begins");
+    }
+    #[test]
     fn urls_and_shortcuts() {
         assert_eq!(as_url("github.com/x").as_deref(), Some("https://github.com/x"));
         assert_eq!(as_url("notes.txt"), None);
         assert_eq!(as_url("hello world.com"), None);
+        for q in ["GITHUB.COM", "example.com:8443/x", "example.com?q=a.b", "example.com#top"] {
+            assert_eq!(as_url(q), Some(format!("https://{q}")));
+        }
+        assert_eq!(as_url("HTTPS://Example.com").as_deref(), Some("HTTPS://Example.com"));
+        for q in ["ola@example.com", "example.com:x", "example.com:", "example.com:99999", "notes.txt?a.com", ".com:80", "https://"] {
+            assert_eq!(as_url(q), None, "{q}");
+        }
         assert_eq!(shortcut("yt lo fi").unwrap().1, "https://www.youtube.com/results?search_query=lo%20fi");
         assert_eq!(encode("zażółć"), "za%C5%BC%C3%B3%C5%82%C4%87");
     }

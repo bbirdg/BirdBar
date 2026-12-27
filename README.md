@@ -11,12 +11,13 @@
 1. Press **Download BirdBar** above and open the file. No administrator rights are needed.
 2. If *Windows protected your PC* appears, press **More info**, then **Run anyway**. It appears because the file has no paid signature. If you would
    rather not, that is fine; you can also [build it yourself](#build).
-3. Pick the language of the setup, then **Install**. The new bar takes the place of the taskbar.
+3. Pick your language, then **Install**. The new bar takes the place of the taskbar.
 
 | | |
 |---|---|
 | **Another language** | *Settings → General → Language* |
-| **Quit it** | right click on the bar, then *Quit*: the Windows taskbar is back at once |
+| **New versions** | a note on the bar tells when there is one, and one click installs it. **From 1.0.0** install once more by hand, over the old one: settings stay |
+| **Quit it** | right click on the clock of the bar, then *Quit*: the Windows taskbar is back at once |
 | **Remove it** | *Settings → Apps → Installed apps → BirdBar* |
 
 BirdBar is an enhanced version of **[Smooth](https://github.com/fursonek/smooth)** by fursonek and its contributors. The idea, the glass, the movement and most
@@ -26,14 +27,15 @@ of the code are theirs. This version changes what got in the way for me and adds
 
 | | |
 |---|---|
-| **Arabic** | the whole interface, with panels laid out from right to left |
+| **Arabic** | the whole interface, with panels laid out from right to left; dates, timers and search understand it, too |
 | **Keyboard language** | shown on the bar, one click changes it |
 | **More than one screen** | the bar can live on the other screens only; the main one keeps the Windows taskbar and its keys |
 | **It steps back** | with *Keep space for the bar* switched off, what lies over your window turns faint and lets clicks through; a double click there brings the bar back |
-| **Windows key and games** | no second Start menu when a game keeps other programs from pressing keys |
+| **Updates** | the setup does them, after one click, so Windows always lists the right version |
+| **What you copied** | the list is kept encrypted |
 | **App badges** | unread numbers of Discord and others on their icons |
 | **A calmer look** | one scale for text, corners and words; text that meets WCAG AA contrast; the typeface comes with the program |
-| **Taken out** | the updater inside the program, AI limits, GitHub activity, reading login codes from notifications |
+| **Taken out** | AI limits, GitHub activity, reading login codes from notifications, languages other than these three |
 
 ![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.jpg)
 *Search, everything you copied, settings, the volume mixer and the weather.*
@@ -57,10 +59,10 @@ first, then please open an issue with the name it gives.
 ## Good to know
 
 - Needs Windows 11 on x64. It has been used on a few computers only, so expect rough edges.
-- Quit it with a right click on the bar. After a crash a small helper brings the Windows taskbar back. If all else fails: `birdbar.exe --restore`.
+- Quit it with a right click on the clock. After a crash a small helper brings the Windows taskbar back. If all else fails: `birdbar.exe --restore`.
 - `birdbar.exe --try` shows it beside the Windows taskbar without changing anything.
 - Virtual desktops and Win+Tab stay with Windows. While a program that runs as administrator is in front, Windows keeps its keys to itself.
-- Settings, notes and the clipboard list stay in `%LOCALAPPDATA%\BirdBar` on your computer. Only the weather and calendars go online, once you add them.
+- Settings, notes and the clipboard list stay in `%LOCALAPPDATA%\BirdBar` on your computer. The program asks GitHub once a day whether there is a new version, and you can switch that off. Weather and calendars go online once you add them.
 
 ## Build
 
@@ -69,7 +71,7 @@ first, then please open an issue with the name it gives.
 ```
 cargo test --workspace
 cargo build --release -p smooth-shell      target\release\birdbar.exe
-ISCC installer\birdbar.iss                 target\setup\BirdBar-Setup-….exe
+installer\build.ps1                        target\setup\BirdBar-Setup-….exe
 ```
 
 How it works and why: [docs/DESIGN.md](docs/DESIGN.md).

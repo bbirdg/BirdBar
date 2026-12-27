@@ -41,7 +41,7 @@ pub fn draw(ui: &mut Ui) {
     let mut foot = a.cut_bottom(20.0);
     a.cut_bottom(12.0);
     let none = st.clips.is_empty();
-    let n = plural(st.clips.len() as u64, "item", "items", ["rzecz", "rzeczy", "rzeczy"], ["عنصر واحد", "عنصران", "عناصر", "عنصرًا"]);
+    let n = plural(st.clips.len() as u64, "item", "items");
     let w = ui.p.measure(&n, ty::CAPTION, 400) + 4.0;
     if !none {
         ui.right(&n, foot.cut_right(w), ty::CAPTION, 400, c.faint);
@@ -106,6 +106,7 @@ pub fn body(ui: &mut Ui) {
         return;
     }
     let pins = pins(st);
+    let mut chosen = None;
     for (n, id) in st.clips.iter().enumerate() {
         if pins > 0 && (n == 0 || n == pins) {
             ui.text(if n == 0 { tr("Pinned") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0), ty::SMALL, 600, c.faint);
@@ -113,7 +114,26 @@ pub fn body(ui: &mut Ui) {
         let r = a.cut_top(ROW);
         if let Some(i) = st.stash.get(*id) {
             row(ui, i, r, n);
+            if n == st.selected {
+                chosen = Some((i, r));
+            }
         }
+    }
+    // After all rows, so that no row changes its place among the others when the pointer chooses another one.
+    if let Some((i, r)) = chosen {
+        actions(ui, i, r.inset(2.0, 1.5));
+    }
+}
+
+/// Room at the end of the chosen row for what can be done with it.
+const ACTIONS: f32 = 3.0 * 32.0 + 6.0;
+/// What can be done with the chosen row without going to the other side for it.
+fn actions(ui: &mut Ui, i: &StashItem, q: Rect) {
+    let mut r = q.inset(10.0, 0.0);
+    let pin = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Pin")) };
+    // From the right, in the order they have next to the big button.
+    for (glyph, label, act) in [(g::DELETE, tr("Delete"), Act::StashDelete(i.id)), (pin.0, pin.1, Act::StashPin(i.id)), (g::COPY, tr("Only copy"), Act::StashCopy(i.id))] {
+        ui.icon_button(r.cut_right(32.0).center(30.0, 30.0), glyph, label, act).tip = Some(label.into());
     }
 }
 
@@ -130,7 +150,7 @@ fn choice(ui: &mut Ui, i: &StashItem, q: Rect, radius: f32, n: usize) {
     s.take = Some(i.id);
 }
 fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
-    let c = ui.c;
+    let (st, c) = (ui.st, ui.c);
     let q = r.inset(2.0, 1.5);
     choice(ui, i, q, 14.0, n);
     if !ui.p.sees(q) {
@@ -140,7 +160,9 @@ fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     tile(ui, i, r.cut_left(44.0).center(43.0, 43.0), 10.0);
     r.cut_left(12.0);
     r.cut_right(5.0);
-    if i.pinned {
+    if n == st.selected {
+        r.cut_right(ACTIONS);
+    } else if i.pinned {
         ui.p.icon(g::PIN, r.cut_right(18.0), 12.0, c.accent);
     }
     ui.text(&title(i), rect(r.x, r.y + 8.0, r.w, 20.0), 13.0, if matches!(i.kind, StashKind::Text(_)) { 400 } else { 600 }, c.text);
@@ -196,7 +218,7 @@ pub fn about(i: &StashItem) -> String {
     match &i.kind {
         StashKind::Image(_) => i.picture.map_or(String::new(), |p| smooth_core::i18n::whole(format!("{} × {}", p.w, p.h))),
         StashKind::Text(t) => match t.chars().filter(|c| !c.is_whitespace()).count() {
-            n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters", ["znak", "znaki", "znaków"], ["حرف واحد", "حرفان", "أحرف", "حرفًا"]),
+            n if n > 60 && i.link().is_none() => plural(n as u64, "character", "characters"),
             _ => String::new(),
         },
         StashKind::Files(f) => f.first().and_then(|f| f.rsplit_once(['\\', '/'])).map(|(dir, _)| base(dir).to_string()).unwrap_or_default(),

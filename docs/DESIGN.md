@@ -1,6 +1,6 @@
 # How BirdBar works
 
-BirdBar is an enhanced version of [Smooth](https://github.com/fursonek/smooth) 0.5.0. This text comes from there and says "Smooth" for both; the crates
+BirdBar is an enhanced version of [Smooth](https://github.com/fursonek/smooth) 0.6.0. This text comes from there and says "Smooth" for both; the crates
 keep their `smooth-` names so that changes from there still fit.
 
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
@@ -92,6 +92,7 @@ the compositor on the graphics card either way. The device can be lost at any ti
 
 Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
+A program with no icon in its file is asked for the one its window shows.
 
 ### One look
 
@@ -138,9 +139,14 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
-Some games (Counter-Strike 2 is one) keep other programs from pressing keys, even in the background. Then the key that tells Windows "this was not Win alone"
-never arrives, and both Start menus would open. That is noticed at the press of the Windows key, and only then the hook keeps the key to itself and does the
-most common shortcuts of Windows on its own (`On::deaf`).
+Windows opens its own Start when Win is released and no other key came in between, so a key without a meaning is slipped in. While some games
+run, even minimised, Windows takes no keys from other programs. That is tried out at every press of Win. If it fails, Windows never hears
+that Win is down, and what it would have done with Win+E and the like is done by the shell (`Key::Native`). In a game only Win on its own and Alt+Tab
+are taken, everything else stays with Windows.
+
+Not everything that changes the volume is a key. A gesture on the touchpad goes straight to Explorer, which shows its bubble. When that window
+appears and the volume changes at the same moment, the window is hidden and the pill speaks instead (`core/bubble.rs`). One without the other is
+somebody else's business: a program that sets the volume by itself, or the brightness, which has the same window.
 
 ## Handing on the keyboard
 
@@ -183,8 +189,8 @@ Whoever asks Explorer for something waits for its answer. That is what the threa
 request there and goes on, even if Explorer never answers. On the way out it waits two seconds, and leaves the rest to the guard.
 
 The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
-A second copy of the program (`--strip`, gone at once) says where the strip is: Windows hands the rectangle over in shared memory, but only
-between two processes, and the first `Shell_TrayWnd` it finds is our own.
+When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
+copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 
 ## Only on the other screens
 
@@ -241,7 +247,9 @@ Smooth ends, programs find Explorer's by themselves, and ours again with the nex
 ## Faces
 
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
-`wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
+`wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. That there is one shows in the size and
+the time of that file and its write-ahead log: asking Windows for the list takes several calls into another process for every notification in it, which with
+50 of them was all the work an idle Smooth did (`core/looks.rs`). If reading ever stops working, the icon of the app
 is shown instead.
 
 The same text can say where a click leads. An address that anybody can open is opened; what only the sender understands is not guessed at, and the app
@@ -257,6 +265,27 @@ Packages are removed by Windows directly, games by Steam, and the rest by their 
 names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
 process means nothing. An app counts as gone when its entry is, and only then do its pins go.
 
+## Updating
+
+`shell/update.rs` does it, `core/release.rs` reads what GitHub says. BirdBar looks for a new version 40 seconds after it starts and once a day, and
+tells about each version once. It never installs anything by itself.
+
+A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `BirdBar-Setup.exe` in this repository with a
+SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not
+against somebody who can publish releases here; that would take a signature.
+
+The setup does the rest, so that Windows lists the right version and there is one way to replace the program, not two:
+
+1. The download goes to `update` in the data folder, and `update.json` notes which version is being tried.
+2. The setup runs silently with `/UPDATE=1`. It asks the running copy to end (`--quit`), as it does when somebody starts it by hand.
+3. It replaces the program and starts it again. If it could not, the old one is still there, and it starts that one.
+4. Whichever starts compares itself with the note, and says that there is a new version, or that it did not work.
+
+A copy that was only downloaded has no setup to replace it. There the button opens the page of the release.
+
+So three things have to stay as they are, because older versions rely on them: the name of the file in a release, `--quit`, and `/UPDATE=1`. In the
+notes of a release, everything under the heading `العربية` is shown to those who use the program in Arabic, and the rest to everybody else.
+
 ## Files
 
 In `%LOCALAPPDATA%\BirdBar` (or the folder in `BIRDBAR_HOME`):
@@ -264,7 +293,8 @@ In `%LOCALAPPDATA%\BirdBar` (or the folder in `BIRDBAR_HOME`):
 | | |
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
-| `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `todos.json`, `events.json`, `screen.json` | your data |
+| `stash.dat` | what was copied, encrypted by Windows for this user (`platform/secret.rs`) |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `taskbar-others.txt` | there only while Windows shows no taskbar on the other screens; what its setting was before |

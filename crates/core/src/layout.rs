@@ -101,6 +101,27 @@ pub fn spared((l, r): (i32, i32), (wl, wr): (i32, i32)) -> (f32, Vec<(i32, i32)>
     ((b - a) as f32 / (r - l) as f32, [(l, a), (b, r)].into_iter().filter(|p| p.0 < p.1).collect())
 }
 
+/// Tight bounding box `(x, y, w, h)` covering `boxes`, clamped to `0..w` and `0..h`.
+/// Empty input yields `(0, 0, 1, 1)` so an input window stays tiny and never spans the screen.
+pub fn input_bounds(boxes: &[(i32, i32, i32, i32, i32)], w: i32, h: i32) -> (i32, i32, i32, i32) {
+    let (mw, mh) = (w.max(0), h.max(0));
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for &(l, t, r, b, _) in boxes {
+        let (l, t, r, b) = (l.clamp(0, mw), t.clamp(0, mh), r.clamp(0, mw), b.clamp(0, mh));
+        if r > l && b > t {
+            min_x = min_x.min(l);
+            min_y = min_y.min(t);
+            max_x = max_x.max(r);
+            max_y = max_y.max(b);
+        }
+    }
+    if min_x < max_x && min_y < max_y {
+        (min_x, min_y, max_x - min_x, max_y - min_y)
+    } else {
+        (0, 0, 1, 1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +189,15 @@ mod tests {
         let mut v = vec![1, 2, 3, 4];
         move_item(&mut v, 0, 2);
         assert_eq!(v, [2, 3, 1, 4]);
+    }
+    #[test]
+    fn input_bounds_tightly_wraps_active_regions() {
+        assert_eq!(input_bounds(&[], 1920, 1080), (0, 0, 1, 1));
+        assert_eq!(input_bounds(&[(500, 500, 500, 520, 0), (-50, -50, -10, -10, 0)], 1920, 1080), (0, 0, 1, 1));
+        let bar_and_panel = [(400, 1020, 1520, 1080, 20), (760, 420, 1160, 1020, 24)];
+        let b = input_bounds(&bar_and_panel, 1920, 1080);
+        assert_eq!(b, (400, 420, 1120, 660));
+        assert!(b.2 < 1920 && b.3 < 1080);
+        assert_eq!(input_bounds(&[(-40, 1030, 2000, 1120, 18)], 1920, 1080), (0, 1030, 1920, 50));
     }
 }

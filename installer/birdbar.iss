@@ -1,4 +1,4 @@
-﻿; The setup of BirdBar, made with Inno Setup 6. Build the program first, then: ISCC installer\birdbar.iss
+﻿; The setup of BirdBar, made with Inno Setup 6. Build the program first, then: installer\build.ps1
 ; For the current user only, so no administrator rights are needed.
 #ifndef Exe
   #define Exe "..\target\release\birdbar.exe"
@@ -30,6 +30,7 @@ WizardStyle=modern dynamic
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
+UsePreviousLanguage=yes
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -44,6 +45,14 @@ en.DropData=Delete your BirdBar settings, notes and clipboard list too?
 ar.DropData=هل تريد أيضًا حذف إعدادات BirdBar وملاحظاتك وقائمة الحافظة؟
 pl.DropData=Usunąć też ustawienia BirdBar, notatki i listę schowka?
 
+en.Autostart=Start BirdBar with Windows
+ar.Autostart=تشغيل BirdBar مع Windows
+pl.Autostart=Uruchamiaj BirdBar razem z Windows
+
+[Tasks]
+; Asked once. Later it is a switch in the settings of the program, which a new version leaves as it is.
+Name: autostart; Description: "{cm:Autostart}"; Check: Fresh
+
 [Files]
 Source: "{#Exe}"; DestDir: "{app}"; DestName: "birdbar.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
@@ -52,10 +61,33 @@ Source: "..\crates\shell\res\fonts\OFL-*.txt"; DestDir: "{app}\fonts"; Flags: ig
 [Icons]
 Name: "{autoprograms}\BirdBar"; Filename: "{app}\birdbar.exe"; WorkingDir: "{app}"
 
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "BirdBar"; ValueData: """{app}\birdbar.exe"""; Tasks: autostart
+
 [Run]
 Filename: "{app}\birdbar.exe"; Description: "{cm:LaunchProgram,BirdBar}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  First, Begun: Boolean;
+
+function Fresh(): Boolean;
+begin
+  Result := First;
+end;
+
+{ Started by the program itself, to bring a new version. }
+function Updating(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  First := not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B0E6E0B-6C0C-4B7C-9A53-4D1B0B1DBA12}_is1');
+  Result := True;
+end;
+
 { A program that runs cannot be opened for writing. }
 function Free(const Name: String): Boolean;
 var
@@ -92,8 +124,32 @@ begin
   end;
 end;
 
+{ The language chosen here is the one of the program, too. }
+procedure CurStepChanged(Step: TSetupStep);
+var
+  Dir: String;
+begin
+  Dir := ExpandConstant('{localappdata}\BirdBar');
+  if (Step = ssPostInstall) and First and not FileExists(Dir + '\config.toml') and ForceDirectories(Dir) then
+    SaveStringToFile(Dir + '\config.toml', '[general]' + #10 + 'language = "' + ActiveLanguage() + '"' + #10, False);
+end;
+
+{ After an update the bar is back, with the new version or, if that did not work, with the old one. }
+procedure DeinitializeSetup();
+var
+  Exe: String;
+  Code: Integer;
+begin
+  if not (Updating() and Begun) then
+    Exit;
+  Exe := ExpandConstant('{app}\birdbar.exe');
+  if Free(Exe) then
+    Exec(Exe, '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  Begun := True;
   if Closed() then
     Result := ''
   else
@@ -101,8 +157,23 @@ begin
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  Exe: String;
+  Code, I: Integer;
 begin
   Result := Closed();
+  if Result then
+  begin
+    { If the program and its helper were both ended by force, nobody has given the Windows taskbar back yet. }
+    Exe := ExpandConstant('{app}\birdbar.exe');
+    if FileExists(Exe) and Exec(Exe, '--restore', '', SW_HIDE, ewNoWait, Code) then
+      for I := 1 to 50 do
+      begin
+        Sleep(200);
+        if Free(Exe) then
+          Break;
+      end;
+  end;
   if not Result then
     SuppressibleMsgBox(CustomMessage('Busy'), mbError, MB_OK, IDOK);
 end;
@@ -114,6 +185,11 @@ begin
   { Set by the program when "Start with Windows" is on. }
   RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'BirdBar');
   RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'BirdBar');
+  { Notes of the program to itself, and copies of what is elsewhere. }
+  DeleteFile(ExpandConstant('{localappdata}\BirdBar\update.json'));
+  DeleteFile(ExpandConstant('{localappdata}\BirdBar\crash.txt'));
+  DelTree(ExpandConstant('{localappdata}\BirdBar\update'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\BirdBar\calendars'), True, True, True);
   if DirExists(ExpandConstant('{localappdata}\BirdBar')) then
     if SuppressibleMsgBox(CustomMessage('DropData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       DelTree(ExpandConstant('{localappdata}\BirdBar'), True, True, True);

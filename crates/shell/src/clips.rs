@@ -15,9 +15,11 @@ use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
-use smooth_core::stash::{is_shot, Picture, Sort, StashKind};
+use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
+use smooth_core::store;
 use smooth_platform::image::Pixels;
-use smooth_platform::{apps, clipboard, keys, util, wins};
+use smooth_platform::{apps, clipboard, keys, secret, util, wins};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -59,6 +61,34 @@ const AGAIN: Duration = Duration::from_secs(5);
 const SNIPPING: &str = "Microsoft.ScreenSketch_";
 /// How many large pictures stay in memory while the list is open.
 const LARGE: usize = 12;
+
+/// The list can hold passwords and private letters, so it is not lying around in plain text.
+fn sealed() -> PathBuf {
+    file("stash.dat")
+}
+/// Where versions before 1.1 kept it, readable for everybody.
+fn plain() -> PathBuf {
+    file("stash.json")
+}
+pub fn load() -> Stash {
+    let old = plain();
+    if old.exists() {
+        let s: Stash = store::load(&old);
+        if save(&s).is_ok() {
+            let _ = std::fs::remove_file(old);
+        }
+        return s;
+    }
+    let Ok(b) = std::fs::read(sealed()) else { return Stash::default() };
+    secret::open(&b).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| {
+        // From another computer, or damaged.
+        let _ = std::fs::rename(sealed(), sealed().with_extension("bad"));
+        Stash::default()
+    })
+}
+pub fn save(s: &Stash) -> std::io::Result<()> {
+    store::write_atomic(&sealed(), &secret::seal(&serde_json::to_vec(s)?)?)
+}
 
 impl App {
     /// Something was copied somewhere.
