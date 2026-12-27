@@ -74,11 +74,14 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, super::radius(&What::Island(i), a.h), whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
-        // The bar shows one figure, pointing at it shows the rest.
-        s.tip = matches!(i, Island::Memory | Island::Disk).then(|| s.detail.clone());
+        s.tip = match i {
+            // The bar shows one figure, pointing at it shows the rest.
+            Island::Memory | Island::Disk | Island::Gpu if !s.detail.is_empty() => Some(s.detail.clone()),
+            // Without words on it, it says them when pointed at.
+            Island::ShowDesktop => Some(s.label.clone()),
+            _ => None,
+        };
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
-        // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::ShowDesktop).then(|| s.label.clone());
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -88,7 +91,11 @@ fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
-        Island::Cpu => percent(s.cpu),
+        Island::Cpu => with_heat(st, percent(s.cpu), s.processor.sensors.temperature),
+        Island::Gpu => match &s.gpu {
+            Some(g) => format!("{}: {}", g.name, with_heat(st, percent(g.load), g.temperature)),
+            None => tr("Not available").into(),
+        },
         Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
             DiskShows::Free => format!("{}: {}", d.letter, tr("{} free").replace("{}", &bytes(d.free))),
             DiskShows::Activity => format!("{}: {}", d.letter, tr("{} active").replace("{}", &percent(d.busy))),
@@ -97,6 +104,10 @@ fn detail(st: &State, i: Island) -> String {
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         _ => String::new(),
     }
+}
+
+fn with_heat(st: &State, load: String, t: Option<f32>) -> String {
+    t.map_or(load.clone(), |t| format!("{load}, {}", degrees(st, t)))
 }
 
 /// Islands that are one big button: what they are called and what they open.
@@ -118,6 +129,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         }),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
+        Island::Gpu => w("Graphics card"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::ScreenTime => w("Screen time"),
@@ -146,6 +158,21 @@ fn load_text(c: &Palette, v: f32) -> Color {
     } else {
         c.text
     }
+}
+/// Processors and graphics cards slow themselves down from about 95 degrees.
+pub fn heat_text(c: &Palette, t: f32, calm: Color) -> Color {
+    if t >= 95.0 {
+        c.bad
+    } else if t >= 85.0 {
+        c.warn
+    } else {
+        calm
+    }
+}
+/// The last values on record, with nothing before them.
+pub fn history(v: &std::collections::VecDeque<f32>, n: usize) -> Vec<f32> {
+    let have = v.len().min(n);
+    std::iter::repeat_n(0.0, n - have).chain(v.iter().skip(v.len() - have).copied()).collect()
 }
 pub fn speed(v: f64) -> String {
     format!("{}{}", bytes(v as u64), tr("/s"))
@@ -295,19 +322,24 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(7.0);
             f.sized(&percent(v), "88%", ty::BODY, 600, load_text(&c, v));
         }
-        Island::Cpu => {
-            let v = st.stats.cpu;
-            f.icon(g::CPU, 15.0, c.dim);
+        Island::Cpu | Island::Gpu => {
+            let (load, heat, past) = if i == Island::Cpu {
+                f.icon(g::CPU, 15.0, c.dim);
+                (Some(st.stats.cpu), st.stats.processor.sensors.temperature, &st.cpu)
+            } else {
+                f.add(19.0, |ui, r| graphics_card(ui, r, c.dim));
+                let gpu = st.stats.gpu.as_ref();
+                (gpu.map(|g| g.load), gpu.and_then(|g| g.temperature), &st.gpu)
+            };
             f.gap(7.0);
-            f.sized(&percent(v), "88%", ty::BODY, 600, load_text(&c, v));
+            let v = load.unwrap_or(0.0);
+            f.sized(&load.map_or("–".into(), percent), "88%", ty::BODY, 600, load_text(&c, v));
+            if let Some(t) = heat.filter(|_| st.cfg.bar.temperatures) {
+                f.gap(6.0);
+                f.sized(&degrees(st, t), "88°", ty::BODY, 400, heat_text(&c, t, c.dim));
+            }
             f.gap(8.0);
-            f.add(52.0, |ui, r| {
-                let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-                while h.len() < 30 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
-            });
+            f.add(52.0, |ui, r| ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &history(past, 30), 1.6, load_color(&c, v), true));
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();
@@ -358,6 +390,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         _ => {}
     }
     f.gap(14.0);
+}
+
+/// The icon font of Windows has none: a card with two fans, and the strip it stands on.
+fn graphics_card(ui: &Ui, r: Rect, col: Color) {
+    let b = rect(r.cx() - 8.5, r.cy() - 6.0, 17.0, 10.5);
+    ui.p.stroke(b, 2.2, 1.2, col);
+    for x in [b.x + 5.1, b.right() - 5.1] {
+        ui.p.stroke(rect(x - 2.3, b.cy() - 2.3, 4.6, 4.6), 2.3, 1.1, col);
+    }
+    ui.p.fill(rect(b.x + 2.5, b.bottom() + 0.9, 8.0, 1.3), 0.6, col);
 }
 
 /// The line under an app: `w` wide, near the edge of its place.

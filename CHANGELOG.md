@@ -2,6 +2,30 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.2.0
+
+### New
+
+- "Graphics card" on the bar: load, temperature, video memory, fan, top apps (Settings → Bar)
+- The "Processor" panel shows the model, clock speed, temperature and fan
+- "Temperatures" switch (Settings → Bar)
+- With the bar only on "Other screens", an icon next to the Windows clock opens the settings
+
+The processor's temperature and fan need [HWiNFO](https://www.hwinfo.com) with *Shared Memory Support* switched on. Core Temp works for the temperature.
+
+### Fixed
+
+- Pointing at "Memory" or "Disks" shows the details again
+
+### العربية
+
+- «كرت الشاشة» في الشريط: الاستخدام والحرارة والذاكرة والمروحة وأكثر البرامج استخدامًا له (الإعدادات ← الشريط)
+- لوحة «المعالج» تعرض اسمه وسرعته وحرارته ومروحته
+- خيار «درجات الحرارة» (الإعدادات ← الشريط)
+- إذا كان الشريط على «الشاشات الأخرى» فقط، تفتح أيقونة بجانب ساعة Windows الإعدادات
+- حرارة المعالج ومروحته تحتاج برنامج HWiNFO مع تفعيل Shared Memory Support، وبرنامج Core Temp يكفي للحرارة
+- عند التأشير على «الذاكرة» أو «الأقراص» تظهر التفاصيل من جديد
+
 ## BirdBar 1.1.0
 
 ### New

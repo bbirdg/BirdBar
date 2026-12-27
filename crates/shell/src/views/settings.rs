@@ -172,6 +172,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
+        Island::Gpu => tr("Graphics card"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::ScreenTime => tr("Screen time"),
@@ -260,6 +261,10 @@ fn rows(l: &mut List, p: Page) {
             }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
+            }
+            if [Island::Cpu, Island::Gpu].iter().any(|i| cfg.bar.order.contains(i)) {
+                l.toggle(tr("Temperatures"), tr("On the processor and graphics card islands"), cfg.bar.temperatures, |c| c.bar.temperatures ^= true);
+                l.note(tr("The processor's needs HWiNFO or Core Temp running. In HWiNFO, tick Shared Memory Support under Main Settings. Its free version stops sharing after 12 hours."));
             }
             if st.keyboards.len() > 1 {
                 l.toggle(tr("Keyboard language"), "", cfg.bar.language, |c| c.bar.language ^= true);

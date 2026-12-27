@@ -1,7 +1,7 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
 use crate::icons::FACE;
-use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
+use crate::jobs::{self, Link, Loader, Msg};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
@@ -19,6 +19,7 @@ use smooth_core::tray_menu::{self, Foreground, MenuFocus};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
+use smooth_platform::own_icon::{self, Choice};
 use smooth_platform::{audio, keys, layouts, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -128,7 +129,7 @@ pub struct Services {
     pub notes: Option<Sender<notify::Cmd>>,
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
-    pub stats: Sender<StatsAsk>,
+    pub stats: Sender<os::stats::Ask>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -540,8 +541,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        let stats = widget.is_some_and(Island::measured) || bar && self.st.cfg.bar.order.iter().any(|i| i.measured());
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -612,13 +612,19 @@ impl App {
                     _ => None,
                 };
                 let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
-                let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
-                let ask = StatsAsk {
-                    disks: widget == Some(Island::Disk) || disk_bar,
-                    disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
+                let cfg = &self.st.cfg.bar;
+                let open = |i| widget == Some(i);
+                let on_bar = |i| bar && cfg.order.contains(&i);
+                let ask = os::stats::Ask {
+                    disks: open(Island::Disk) || on_bar(Island::Disk),
+                    disk_activity: open(Island::Disk) || on_bar(Island::Disk) && cfg.disk == DiskShows::Activity,
+                    sensors: open(Island::Cpu) || on_bar(Island::Cpu) && cfg.temperatures,
+                    clock: open(Island::Cpu),
+                    gpu: open(Island::Gpu) || on_bar(Island::Gpu),
                     top: match widget {
-                        Some(Island::Memory) => Some(true),
-                        Some(Island::Cpu) => Some(false),
+                        Some(Island::Memory) => Some(os::stats::Top::Memory),
+                        Some(Island::Cpu) => Some(os::stats::Top::Processor),
+                        Some(Island::Gpu) => Some(os::stats::Top::Gpu),
                         _ => None,
                     },
                 };
@@ -1087,6 +1093,13 @@ impl App {
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
                 }
+                match &s.gpu {
+                    Some(g) => st.gpu.push_back(g.load),
+                    None => st.gpu.clear(),
+                }
+                while st.gpu.len() > 60 {
+                    st.gpu.pop_front();
+                }
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
                 }
@@ -1098,6 +1111,10 @@ impl App {
             }
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
+            Msg::OwnIcon(c) => win::push(Ev::Call(match c {
+                Choice::Settings => Call::Show,
+                Choice::Quit => Call::Quit,
+            })),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
                 // Whatever is still in use will be asked for again.
@@ -1396,6 +1413,12 @@ impl App {
     pub fn take_over(&mut self) {
         self.take_keys();
         let (first, replace) = (self.first(), self.st.cfg.general.replace_taskbar);
+        // Whoever is at the main screen has nothing of ours there otherwise.
+        if self.run.trial || first {
+            own_icon::stop();
+        } else {
+            own_icon::start(self.link.post(Msg::OwnIcon));
+        }
         if !self.run.trial {
             taskbar::others(first || !replace);
         }
@@ -1806,7 +1829,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(i) if i.measured() => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
@@ -2214,7 +2237,8 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
+        let other_figures = was.bar.order != now.bar.order || was.bar.disk != now.bar.disk || was.bar.temperatures != now.bar.temperatures;
+        if other_figures && now.bar.order.iter().any(|i| i.measured()) {
             self.later(Tick::Stats, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
@@ -2258,6 +2282,7 @@ impl App {
         audio::stop_listening();
         keys::stop();
         tray::stop();
+        own_icon::stop();
         self.screens.clear();
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));

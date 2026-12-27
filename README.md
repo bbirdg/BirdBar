@@ -24,6 +24,7 @@ BirdBar is made from **[Smooth](https://github.com/fursonek/smooth)** by fursone
 - **Arabic**, from right to left, also in search, dates and timers
 - **Keyboard language** on the bar, one click changes it
 - **Other screens only**, if you like: the main one keeps the Windows taskbar
+- **Graphics card, temperatures**, clock speed and fans
 - **See-through** where it lies over your window, and clicks go through
 - **Encrypted** clipboard list
 - **Left out:** AI limits, GitHub activity, login codes from notifications, other languages

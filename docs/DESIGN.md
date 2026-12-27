@@ -198,6 +198,9 @@ With `screens = "others"` the main screen keeps the taskbar of Windows, its keys
 displays" is switched off, which also gives the space of those taskbars back. What it was before goes into `taskbar-others.txt` first, and the guard,
 the next start and the end of the Windows session put it back in the same way as the main taskbar.
 
+As nothing of ours is on the main screen, there is an icon in its notification area (`platform/own_icon.rs`). A click opens the settings, also when
+the other screens are gone, and the menu of it ends the program.
+
 There is no keyboard hook then, so nobody tells when the language of the keyboard changes. It is asked for every 400 ms, and only while the bar can be
 seen and there is more than one language.
 
@@ -230,6 +233,16 @@ corrected for the scale of the other screen, and its invisible edges do not coun
 Windows keeps it on its screen otherwise. Everything is posted, never sent, so a program that hangs cannot take the bar with it.
 
 The live picture is moved, not registered again, or it would blink with every step of the mouse.
+
+## Figures
+
+`platform/stats.rs` measures only what is on show (`stats::Ask`). Load and memory of the graphics card and the speed of the processor come from
+the counters Task Manager reads (`pdh.rs`), temperature and fan of the card from its driver. With several cards, the one with the most memory of its
+own counts, and it stays the same whatever the load.
+
+Windows has no temperature of the processor for ordinary programs. It takes a driver, and those that offer one to everybody have been used by malware, so
+BirdBar brings none. It reads what HWiNFO (*Shared Memory Support*) or Core Temp share while they run, and says where to get it otherwise.
+`core/sensors.rs` takes those bytes apart and trusts none of them. The free HWiNFO stops sharing after 12 hours, until it is switched on again.
 
 ## Notification-area icons
 

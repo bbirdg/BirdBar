@@ -2,14 +2,20 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::color::{Color, Palette};
 use smooth_core::config::Island;
 use smooth_core::i18n::{capital, span, tr, weekday, weekday_short, whole};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
+use smooth_platform::stats::Top;
 use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
+const CHART: f32 = 80.0;
+/// A row of facts under a chart.
+const FACTS: f32 = 56.0;
+const FACT_PAD: f32 = 12.0;
 const TRANSPORT: f32 = 44.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
@@ -25,7 +31,10 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
         }
         What::Widget(i) => match i {
-            Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Cpu => (384.0, (PAD * 2.0 + 30.0 + 92.0 + FACTS + 10.0 + 34.0 + TOP as f32 * 38.0).min(max)),
+            Island::Gpu if st.stats.gpu.is_none() => (384.0, 130.0),
+            Island::Gpu => (384.0, (PAD * 2.0 + 30.0 + 92.0 + 2.0 * (FACTS + 10.0) + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -43,7 +52,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
-    let w = ui.p.measure(right, ty::SMALL, 400) + 4.0;
+    // The name of a part can be long.
+    let w = (ui.p.measure(right, ty::SMALL, 400) + 4.0).min(h.w - ui.p.measure(s, ty::HEAD, 600) - 14.0);
     ui.right(right, h.cut_right(w), ty::SMALL, 400, ui.c.dim);
     ui.text(s, h, ty::HEAD, 600, ui.c.text);
 }
@@ -69,21 +79,52 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
             big(ui, &mut a, v, tr("in use"));
-            top(ui, a, true);
+            top(ui, a, Top::Memory);
         }
         Island::Cpu => {
-            title(ui, &mut a, tr("Processor"), "");
-            let mut r = a.cut_top(80.0);
-            a.cut_top(12.0);
-            ui.card(r);
-            r = r.inset(14.0, 12.0);
-            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), ty::HERO, 600, c.text);
-            let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-            while h.len() < 60 {
-                h.insert(0, 0.0);
+            let p = &st.stats.processor;
+            title(ui, &mut a, tr("Processor"), &p.name);
+            load(ui, &mut a, st.stats.cpu, &st.cpu);
+            let mut r = a.cut_top(FACTS);
+            a.cut_top(10.0);
+            let clock = p.mhz.map_or("–".into(), |m| {
+                let s = format!("{:.2}", m as f32 / 1000.0);
+                whole(format!("{} {}", if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s }, tr("GHz")))
+            });
+            if p.sensors.temperature.is_none() {
+                fact(ui, r.cut_left(112.0), tr("Clock speed"), &clock, c.text);
+                r.cut_left(10.0);
+                ui.card(r);
+                let q = r.inset(12.0, 9.0);
+                ui.text(tr("Temperature"), rect(q.x, q.y, q.w, 18.0), ty::SMALL, 400, c.dim);
+                ui.text(tr("Needs HWiNFO or Core Temp"), rect(q.x, q.y + 19.0, q.w, 18.0), ty::SMALL, 400, c.text);
+                let s = ui.spot(r, tr("Temperature"), round::CARD, Act::Open(What::Settings(Page::Bar)));
+                s.detail = tr("Needs HWiNFO or Core Temp").into();
+            } else {
+                facts(ui, r, &[heat(st, &c, p.sensors.temperature), Some((tr("Clock speed"), clock, c.text)), fan(&c, p.sensors.fan)]);
             }
-            ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
-            top(ui, a, false);
+            top(ui, a, Top::Processor);
+        }
+        Island::Gpu => {
+            let Some(g) = &st.stats.gpu else {
+                title(ui, &mut a, tr("Graphics card"), "");
+                ui.center(tr("Not available"), a, ty::BODY, 400, c.dim);
+                return;
+            };
+            title(ui, &mut a, tr("Graphics card"), &g.name);
+            load(ui, &mut a, g.load, &st.gpu);
+            let r = a.cut_top(FACTS);
+            a.cut_top(10.0);
+            ui.card(r);
+            let mut q = r.inset(12.0, 9.0);
+            let mut t = q.cut_top(18.0);
+            ui.right(&format!("{} / {}", bytes(g.used), bytes(g.total)), t.cut_right(150.0), ty::SMALL, 600, c.text);
+            ui.text(tr("Video memory"), t, ty::SMALL, 400, c.dim);
+            meter(ui, rect(q.x, q.bottom() - 10.0, q.w, 7.0), g.used as f32 / g.total.max(1) as f32);
+            let r = a.cut_top(FACTS);
+            a.cut_top(10.0);
+            facts(ui, r, &[heat(st, &c, g.temperature), fan(&c, g.fan)]);
+            top(ui, a, Top::Gpu);
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -117,10 +158,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let mut t = q.cut_top(20.0);
                 ui.right(&format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free))), t.cut_right(180.0), ty::SMALL, 400, c.dim);
                 ui.text(&name, t, ty::BODY, 600, c.text);
-                let b = rect(q.x, q.bottom() - 10.0, q.w, 7.0);
-                let v = 1.0 - d.free as f32 / d.total.max(1) as f32;
-                ui.p.fill(b, 3.5, c.track);
-                ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
+                meter(ui, rect(q.x, q.bottom() - 10.0, q.w, 7.0), 1.0 - d.free as f32 / d.total.max(1) as f32);
                 ui.spot(r, &name, round::CARD, Act::Url(format!("{}:\\", d.letter)));
             }
             a.cut_top(6.0);
@@ -155,9 +193,50 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// How full something is, as a line.
+fn meter(ui: &Ui, r: Rect, v: f32) {
+    ui.p.fill(r, r.h / 2.0, ui.c.track);
+    ui.p.fill(rect(r.x, r.y, (r.w * v.min(1.0)).max(r.h), r.h), r.h / 2.0, load_color(&ui.c, v));
+}
+/// A load now and in the last minute.
+fn load(ui: &mut Ui, a: &mut Rect, v: f32, past: &std::collections::VecDeque<f32>) {
+    let mut r = a.cut_top(CHART);
+    a.cut_top(12.0);
+    ui.card(r);
+    r = r.inset(14.0, 12.0);
+    ui.text(&percent(v), r.cut_left(86.0), ty::HERO, 600, ui.c.text);
+    ui.p.chart(r, &history(past, 60), 2.0, load_color(&ui.c, v), true);
+}
+
+type Fact = (&'static str, String, Color);
+fn heat(st: &State, c: &Palette, t: Option<f32>) -> Option<Fact> {
+    t.map(|t| (tr("Temperature"), degrees(st, t), heat_text(c, t, c.text)))
+}
+fn fan(c: &Palette, rpm: Option<u32>) -> Option<Fact> {
+    // Many fans stand still until it gets warm.
+    rpm.map(|n| (tr("Fan"), if n == 0 { tr("Off").into() } else { format!("{n} {}", tr("rpm")) }, c.text))
+}
+/// What is known, side by side. Each gets the room its words need, and the same share of the rest.
+fn facts(ui: &mut Ui, mut r: Rect, all: &[Option<Fact>]) {
+    const GAP: f32 = 8.0;
+    let known: Vec<_> = all.iter().flatten().collect();
+    let need: Vec<f32> = known.iter().map(|f| ui.p.measure(f.0, ty::SMALL, 400).max(ui.p.measure(&f.1, ty::HEAD, 600)).ceil() + 2.0 * FACT_PAD + 1.0).collect();
+    let rest = r.w - need.iter().sum::<f32>() - GAP * known.len().saturating_sub(1) as f32;
+    for ((label, value, col), w) in known.iter().zip(&need) {
+        fact(ui, r.cut_left(w + rest / known.len() as f32), label, value, *col);
+        r.cut_left(GAP);
+    }
+}
+fn fact(ui: &mut Ui, r: Rect, label: &str, value: &str, col: Color) {
+    ui.card(r);
+    let q = r.inset(FACT_PAD, 9.0);
+    ui.text(label, rect(q.x, q.y, q.w, 18.0), ty::SMALL, 400, ui.c.dim);
+    ui.text(value, rect(q.x, q.y + 18.0, q.w, 20.0), ty::HEAD, 600, col);
+}
+
 fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
     let c = ui.c;
-    let r = a.cut_top(80.0);
+    let r = a.cut_top(CHART);
     a.cut_top(12.0);
     ui.card(r);
     let mut q = r.inset(16.0, 0.0);
@@ -174,15 +253,24 @@ fn share(v: f32) -> String {
     let s = if p < 9.95 { format!("{p:.1}") } else { format!("{p:.0}") };
     smooth_core::i18n::percent(if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s })
 }
-fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
+fn top(ui: &mut Ui, mut a: Rect, by: Top) {
     let (st, c) = (ui.st, ui.c);
-    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), ty::SMALL, 600, c.dim);
+    let title = match by {
+        Top::Memory => tr("Takes the most memory"),
+        Top::Processor => tr("Works the hardest"),
+        Top::Gpu => tr("Uses the graphics card most"),
+    };
+    ui.text(title, a.cut_top(28.0), ty::SMALL, 600, c.dim);
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
+        // On a small screen there is no room for all.
+        if a.h < 37.0 {
+            break;
+        }
         let mut r = a.cut_top(38.0);
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), ty::SMALL, 600, c.text);
+        ui.right(&if by == Top::Memory { bytes(p.memory) } else { share(p.load) }, r.cut_right(74.0), ty::SMALL, 600, c.text);
         ui.text(&st.app_name(&p.exe), r, ty::BODY, 400, c.text);
     }
 }

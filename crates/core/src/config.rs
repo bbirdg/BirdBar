@@ -81,6 +81,7 @@ pub enum Island {
     Apps,
     Memory,
     Cpu,
+    Gpu,
     Disk,
     Network,
     ScreenTime,
@@ -90,11 +91,27 @@ pub enum Island {
 }
 
 impl Island {
-    pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::ScreenTime, Island::Wallpaper, Island::Tray, Island::ShowDesktop];
+    pub const ALL: &'static [Island] = &[
+        Island::Status,
+        Island::Pill,
+        Island::Apps,
+        Island::Memory,
+        Island::Cpu,
+        Island::Gpu,
+        Island::Disk,
+        Island::Network,
+        Island::ScreenTime,
+        Island::Wallpaper,
+        Island::Tray,
+        Island::ShowDesktop,
+    ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
+    }
+    /// Shows figures that have to be measured again and again.
+    pub fn measured(self) -> bool {
+        matches!(self, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network)
     }
 }
 
@@ -171,6 +188,8 @@ pub struct Bar {
     /// Show the language of the keyboard when there are several.
     pub language: bool,
     pub disk: DiskShows,
+    /// Next to the load of the processor and the graphics card, where there is one to read.
+    pub temperatures: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -304,6 +323,7 @@ impl Default for Bar {
             labels: true,
             language: true,
             disk: DiskShows::Free,
+            temperatures: true,
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),

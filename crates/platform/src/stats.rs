@@ -1,4 +1,6 @@
-//! Processor, memory, disks, network traffic. Read only while something shows them.
+//! Processor, graphics card, memory, disks, network traffic. Read only while something shows them.
+use crate::gpu::{Gpu, Meter};
+use crate::pdh::{Counter, Query};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -22,9 +24,17 @@ pub struct Disk {
     pub busy: f32,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
+pub struct Processor {
+    pub name: String,
+    pub mhz: Option<u32>,
+    pub sensors: smooth_core::sensors::Sensors,
+}
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    pub processor: Processor,
+    pub gpu: Option<Gpu>,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -35,8 +45,28 @@ pub struct Stats {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
-    pub cpu: f32,
+    /// Of the processor or the graphics card, 0–1.
+    pub load: f32,
     pub memory: u64,
+}
+/// What a list of programs is sorted by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Top {
+    Memory,
+    Processor,
+    Gpu,
+}
+/// What is on show besides the loads that cost nothing to read.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Ask {
+    pub disks: bool,
+    pub disk_activity: bool,
+    /// Temperature and fan of the processor.
+    pub sensors: bool,
+    /// Its name and how fast it runs.
+    pub clock: bool,
+    pub gpu: bool,
+    pub top: Option<Top>,
 }
 
 #[derive(Default)]
@@ -49,6 +79,42 @@ pub struct Sampler {
     per_process: HashMap<u32, (u64, u64)>,
     process_total: u64,
     top_at: Option<Instant>,
+    clock: Option<Clock>,
+    gpu: Option<Meter>,
+}
+
+/// How fast the processor runs, as Task Manager has it: its usual speed times what Windows says it makes of it.
+struct Clock {
+    name: String,
+    usual: u32,
+    query: Query,
+    performance: Counter,
+}
+impl Clock {
+    fn new() -> Option<Self> {
+        const KEY: &str = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
+        const ROOT: windows::Win32::System::Registry::HKEY = windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+        let query = Query::new()?;
+        let performance = query.add(w!(r"\Processor Information(_Total)\% Processor Performance"))?;
+        query.read();
+        let name = crate::util::reg_text(ROOT, KEY, "ProcessorNameString").unwrap_or_default();
+        Some(Clock { name: smooth_core::sensors::short_name(&name), usual: crate::util::reg_u32(ROOT, KEY, "~MHz")?, query, performance })
+    }
+    fn read(&self) -> Processor {
+        self.query.read();
+        let mhz = self.performance.value().map(|p| (self.usual as f64 * p / 100.0) as u32).filter(|m| *m > 0);
+        Processor { name: self.name.clone(), mhz, ..Default::default() }
+    }
+}
+
+/// Keep `slot` filled for as long as it is needed.
+fn needed<T>(slot: &mut Option<T>, wanted: bool, make: fn() -> Option<T>) -> Option<&mut T> {
+    match (wanted, slot.is_some()) {
+        (false, _) => *slot = None,
+        (true, false) => *slot = make(),
+        _ => {}
+    }
+    slot.as_mut()
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -64,7 +130,7 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
+    pub fn sample(&mut self, ask: Ask) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -81,13 +147,18 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        let mut list = if disks { self::disks() } else { vec![] };
-        if disk_activity && !list.is_empty() {
+        let mut list = if ask.disks { disks() } else { vec![] };
+        if ask.disk_activity && !list.is_empty() {
             self.activity(&mut list);
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
+        let mut processor = needed(&mut self.clock, ask.clock, Clock::new).map(|c| c.read()).unwrap_or_default();
+        if ask.sensors {
+            processor.sensors = crate::sensors::processor();
+        }
+        let gpu = needed(&mut self.gpu, ask.gpu, Meter::new).and_then(|g| g.sample());
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, processor, gpu, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -110,7 +181,11 @@ impl Sampler {
     }
 
     /// The hungriest programs, processes of one program added together.
-    pub fn top(&mut self, n: usize, by_memory: bool) -> Vec<Process> {
+    pub fn top(&mut self, n: usize, by: Top) -> Vec<Process> {
+        if by == Top::Gpu {
+            self.clear_top();
+            return self.gpu.as_ref().map_or(vec![], |g| g.top(n));
+        }
         let now = Instant::now();
         // When the widget was closed (e.g. with no stats island on the bar), old deltas are stale.
         if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
@@ -151,11 +226,11 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory))| Process { exe, cpu, memory }).collect();
-        if by_memory {
+        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (load, memory))| Process { exe, load, memory }).collect();
+        if by == Top::Memory {
             out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         } else {
-            out.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory)));
+            out.sort_by(|a, b| b.load.total_cmp(&a.load).then(b.memory.cmp(&a.memory)));
         }
         out.truncate(n);
         out
@@ -261,8 +336,8 @@ mod tests {
     fn sample_skips_disks_and_clears_drive_history_when_unused() {
         let mut s = Sampler::default();
         s.drives.insert(0, (10, 20));
-        let out = s.sample(false, false);
-        assert!(out.disks.is_empty());
+        let out = s.sample(Ask::default());
+        assert!(out.disks.is_empty() && out.gpu.is_none() && out.processor == Processor::default());
         assert!(s.drives.is_empty());
     }
 }
