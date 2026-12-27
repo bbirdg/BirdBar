@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-<p align="center"><img src="docs/images/film.webp" width="100%" alt="BirdBar أثناء العمل: كرت الشاشة واللوحة الرئيسية وصورة تُفلت على الرسام، ثم المظهر الفاتح والعربية"></p>
+<p align="center"><a href="docs/images/film.mp4"><picture><source srcset="docs/images/film.avif" type="image/avif"><img src="docs/images/dark.png" width="100%" alt="BirdBar أثناء العمل: كرت الشاشة واللوحة الرئيسية وصورة تُفلت على الرسام، ثم المظهر الفاتح والعربية"></picture></a></p>
 <h1 align="center">BirdBar</h1>
 <p align="center" dir="rtl">شريط زجاجي عائم لويندوز 11، بدل شريط المهام.<br>مجاني، مفتوح المصدر، بدون حساب وبدون تتبّع.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-ar.png" height="76" alt="حمّل BirdBar مجاناً لويندوز 11"></a></p>
@@ -47,8 +47,8 @@
 - **قائمة ما نسخته** مشفّرة
 - **ما حذفته:** حدود الذكاء الاصطناعي، ونشاط GitHub، ورموز الدخول من الإشعارات، وأغلب اللغات
 
-![BirdBar بالعربي](docs/images/arabic.jpg)
-![البحث والحافظة والإعدادات وصوت كل برنامج والطقس](docs/images/more.jpg)
+![BirdBar بالعربي](docs/images/arabic.png)
+![البحث والحافظة والإعدادات وصوت كل برنامج والطقس](docs/images/more.png)
 
 ## هل هو آمن؟
 

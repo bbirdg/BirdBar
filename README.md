@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/film.webp" width="100%" alt="BirdBar in motion: the graphics card, the home panel, a photo dropped on Paint, then the light theme and Arabic"></p>
+<p align="center"><a href="docs/images/film.mp4"><picture><source srcset="docs/images/film.avif" type="image/avif"><img src="docs/images/dark.png" width="100%" alt="BirdBar in motion: the graphics card, the home panel, a photo dropped on Paint, then the light theme and Arabic"></picture></a></p>
 <h1 align="center">BirdBar</h1>
 <p align="center">A floating glass bar for Windows 11, in place of the taskbar.<br>Free, open source, no account, no tracking. English, Arabic and Polish.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11, free"></a></p>
@@ -38,10 +38,10 @@ BirdBar is made from **[Smooth](https://github.com/fursonek/smooth)** by fursone
 - **Encrypted** clipboard list
 - **Left out:** AI limits, GitHub activity, login codes from notifications, other languages
 
-![Dark, with the graphics card](docs/images/dark.jpg)
-![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.jpg)
-![Light, with the processor panel](docs/images/light.jpg)
-![Arabic](docs/images/arabic.jpg)
+![Dark, with the graphics card](docs/images/dark.png)
+![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.png)
+![Light, with the processor panel](docs/images/light.png)
+![Arabic](docs/images/arabic.png)
 
 ## Is it safe?
 
