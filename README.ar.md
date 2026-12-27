@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-<p align="center"><img src="docs/images/arabic.jpg" width="100%" alt="BirdBar بالعربي: الإعدادات السريعة واللوحة الرئيسية وقائمة ابدأ فوق الشريط"></p>
+<p align="center"><img src="docs/images/arabic.jpg" width="100%" alt="BirdBar بالعربي: كرت الشاشة واللوحة الرئيسية وقائمة ابدأ فوق الشريط"></p>
 <h1 align="center">BirdBar</h1>
 <p align="center" dir="rtl">شريط زجاجي عائم لويندوز 11، بدل شريط المهام.<br>مجاني، مفتوح المصدر، بدون حساب وبدون تتبّع.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-ar.png" height="76" alt="حمّل BirdBar مجاناً لويندوز 11"></a></p>
@@ -27,6 +27,14 @@
 <p dir="rtl"><b>لماذا حذفه؟</b> على الأغلب <a href="https://github.com/fursonek/smooth/issues/71">إنذار خاطئ</a>. جرّبت BirdBar مع Defender ولم يعترض عليه.</p>
 
 <p align="center"><a href="https://github.com/fursonek/smooth"><b>صفحة Smooth، المشروع الأصلي</b></a> · <a href="README.md">English</a></p>
+
+## ما الجديد في 1.2؟
+
+- **كرت الشاشة** على الشريط: الاستخدام والحرارة والذاكرة والمروحة
+- **لوحة المعالج:** اسمه وسرعته وحرارته ومروحته
+- **أيقونة بجانب ساعة ويندوز** إذا كان الشريط على الشاشات الأخرى فقط
+
+حرارة المعالج ومروحته تحتاج برنامج [HWiNFO](https://www.hwinfo.com) مع تفعيل Shared Memory Support. [كل التغييرات](CHANGELOG.md)
 
 ## ماذا أضفت؟
 
