@@ -17,6 +17,8 @@ use smooth_platform::wins::Win;
 const PAD: f32 = 18.0;
 const PROCESSOR_WIDTH: f32 = 384.0;
 const SECTION_GAP: f32 = 24.0;
+/// The buttons of a title are higher than its row, and where a list begins they would be cut off.
+const AIR: f32 = 4.0;
 const ACCOUNT: f32 = 38.0;
 /// The title of a panel, and the room below it.
 const HEAD: f32 = 24.0 + GAP;
@@ -122,7 +124,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             return;
         }
         What::Joined(i) => {
-            ui.out.body = Some((a, joined_height(st, *i)));
+            ui.out.body = Some((a.inset(0.0, -AIR), joined_height(st, *i) + 2.0 * AIR));
             return;
         }
         What::Widget(i) => *i,
@@ -863,6 +865,7 @@ pub fn body(ui: &mut Ui, w: &What) {
     let st = ui.st;
     let mut a = ui.p.area();
     if let What::Joined(i) = w {
+        a.cut_top(AIR);
         for (n, &part) in st.cfg.bar.parts(i).iter().enumerate() {
             if n > 0 {
                 let gap = a.cut_top(SECTION_GAP);
