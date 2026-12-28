@@ -1,4 +1,4 @@
-<p align="center"><a href="https://github.com/bbirdg/BirdBar/raw/main/docs/images/film.avif"><picture><source srcset="docs/images/film.avif" type="image/avif"><img src="docs/images/dark.png" width="100%" alt="BirdBar in motion: the graphics card, the home panel, a photo dropped on Paint, then the light theme and Arabic"></picture></a></p>
+<p align="center"><a href="https://github.com/bbirdg/BirdBar/raw/main/docs/images/film.avif"><picture><source srcset="docs/images/film.avif" type="image/avif"><img src="docs/images/dark.png" width="100%" alt="BirdBar in motion: AI usage, a Spotify playlist, a photo dropped on Paint, then joined islands in the light theme, and Arabic"></picture></a></p>
 <h1 align="center">BirdBar</h1>
 <p align="center">A floating glass bar for Windows 11, in place of the taskbar.<br>Free, open source, no account, no tracking. English, Arabic and Polish.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11, free"></a></p>
@@ -19,12 +19,14 @@ If *Windows protected your PC* appears, press **More info**, then **Run anyway**
 
 ## What's new
 
-- **Graphics card** on the bar: load, temperature, video memory and fan
-- **Processor** panel: model, clock speed, temperature and fan
-- **Drop a file** on an app on the bar to open it there
-- **Seconds** in the clock, **Hibernate**, and a switch for the shadows
+- **AI usage** on the bar: what is left of Claude, ChatGPT Codex and Antigravity. It can also start your 5 hours early
+- **Spotify playlists** open out of the player, also without Premium
+- **Temperatures** of the processor and the disks
+- **Join islands**, such as processor and graphics card, into one
+- **PC alerts**: a failing or hot disk, little space, a screen below its Hz
+- **Search** in the settings, and a new logo
 
-The processor's temperature and fan need [HWiNFO](https://www.hwinfo.com) with *Shared Memory Support* switched on. [All changes](CHANGELOG.md)
+[All changes](CHANGELOG.md)
 
 ## What it adds to Smooth
 
@@ -35,19 +37,22 @@ BirdBar is made from **[Smooth](https://github.com/fursonek/smooth)** by fursone
 - **Other screens only**, if you like: the main one keeps the Windows taskbar
 - **Graphics card, temperatures**, clock speed and fans
 - **See-through** where it lies over your window, and clicks go through
-- **Encrypted** clipboard list
-- **Left out:** AI limits, GitHub activity, login codes from notifications, other languages
+- **AI usage, Spotify playlists, PC alerts**, joined islands
+- **Encrypted** clipboard list; copied pictures are saved as ordinary files
+- **Left out:** GitHub activity, login codes from notifications, other languages
 
-![Dark, with the graphics card](docs/images/dark.png)
+![Dark, with AI usage and a Spotify playlist](docs/images/dark.png)
 ![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.png)
-![Light, with the processor panel](docs/images/light.png)
+![Light, with the processor and graphics card joined](docs/images/light.png)
 ![Arabic](docs/images/arabic.png)
 
 ## Is it safe?
 
 GitHub builds every file from the code here. `SHA256SUMS.txt` has the checksums.
 
-Your data stays in `%LOCALAPPDATA%\BirdBar`. BirdBar asks GitHub once a day for a new version, which you can switch off. Weather and calendars go online only if you add them.
+Your data stays in `%LOCALAPPDATA%\BirdBar`. BirdBar asks GitHub once a day for a new version, which you can switch off. Weather and calendars go online only if you add them, and playlist covers come from Spotify. AI usage is read by the tools of each service on your PC: BirdBar never sees your sign-in.
+
+The processor's temperature needs the [PawnIO](https://pawnio.eu) driver. BirdBar installs it only if you ask for it. With [HWiNFO](https://www.hwinfo.com) running it is not needed.
 
 > **Never paste a command from a comment into PowerShell to "fix" BirdBar or Smooth.** Those comments are malware.
 
@@ -57,7 +62,7 @@ Needs [Rust](https://rustup.rs) and the Visual Studio C++ build tools, and [Inno
 
 ```
 cargo test --workspace
-cargo build --release -p smooth-shell
+cargo build --release -p smooth-shell -p birdbar-sensors
 installer\build.ps1
 ```
 

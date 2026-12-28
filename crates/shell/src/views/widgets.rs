@@ -1,16 +1,23 @@
 //! The panels that open above the smaller islands.
 use super::bar::*;
+use super::quick;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::Island;
-use smooth_core::i18n::{capital, span, tr, weekday, weekday_short, whole};
+use smooth_core::config::{Count, Island, Seat};
+use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short, whole};
+use smooth_core::usage::{seats, Plan, Trouble, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
+use smooth_platform::sensors::Source;
 use smooth_platform::stats::Top;
 use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
+const PROCESSOR_WIDTH: f32 = 384.0;
+const SECTION_GAP: f32 = 24.0;
+const ACCOUNT: f32 = 38.0;
+const HEAD: f32 = 30.0;
 const TOP: usize = 6;
 const CHART: f32 = 80.0;
 /// A row of facts under a chart.
@@ -20,25 +27,40 @@ const TRANSPORT: f32 = 44.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
+fn wallpaper_height(count: usize) -> f32 {
+    let rows = count.div_ceil(3);
+    rows as f32 * 80.0 + rows.saturating_sub(1) as f32 * 8.0
+}
+
+fn preview_columns(width: f32) -> usize {
+    (((width - 20.0) / 236.0) as usize).clamp(1, 4)
+}
+
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
         What::Weather => (400.0, 376.0),
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
-            let cols = n.min(4) as f32;
+            let cols = n.min(preview_columns(ctx.w));
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
-            (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
+            (cols as f32 * 236.0 + 20.0, (n.div_ceil(cols) as f32 * 176.0 + 20.0 + keys).min(max))
         }
+        What::Joined(i) => (PROCESSOR_WIDTH, (2.0 * PAD + joined_height(st, *i)).min(max)),
         What::Widget(i) => match i {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
-            Island::Cpu => (384.0, (PAD * 2.0 + 30.0 + 92.0 + FACTS + 10.0 + 34.0 + TOP as f32 * 38.0).min(max)),
+            Island::Cpu => (PROCESSOR_WIDTH, (PAD * 2.0 + 30.0 + 92.0 + FACTS + 10.0 + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Gpu if st.stats.gpu.is_none() => (384.0, 130.0),
             Island::Gpu => (384.0, (PAD * 2.0 + 30.0 + 92.0 + 2.0 * (FACTS + 10.0) + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
-            Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
-            Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
+            Island::Disk => (384.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
+            Island::ScreenTime => {
+                let day = st.today().add(st.screen_day);
+                let rows = st.screen.top(day, TOP).len().max(1);
+                (350.0, PAD * 2.0 + 30.0 + 60.0 + 118.0 + 8.0 + rows as f32 * 38.0)
+            }
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
+            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + cards_height(&cards(st)) + quick::FOOT).min(max).min(680.0)),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
                 (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
@@ -49,9 +71,32 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
-fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
-    let mut h = a.cut_top(24.0);
-    a.cut_top(6.0);
+fn section_height(st: &State, i: Island) -> f32 {
+    let body = match i {
+        Island::Memory => CHART,
+        Island::Gpu if st.stats.gpu.is_none() => 40.0,
+        Island::Cpu | Island::Gpu => CHART + 12.0 + FACTS,
+        Island::Network => CHART + 12.0 + 66.0,
+        Island::Disk => 64.0,
+        Island::Ai => accounts(st).count().max(1) as f32 * ACCOUNT,
+        Island::ScreenTime => 36.0,
+        _ => 0.0,
+    };
+    HEAD + body
+}
+
+fn joined_height(st: &State, i: Island) -> f32 {
+    let parts = st.cfg.bar.parts(&i);
+    parts.iter().map(|&p| section_height(st, p)).sum::<f32>() + (parts.len() - 1) as f32 * SECTION_GAP
+}
+
+fn back(ui: &mut Ui, h: &mut Rect, i: Island) {
+    if let Some(parts) = ui.st.cfg.bar.group(i) {
+        ui.icon_button(h.cut_left(34.0).center(30.0, 30.0), g::BACK, tr("Back"), Act::Open(What::Joined(parts[0])));
+    }
+}
+
+fn title(ui: &mut Ui, mut h: Rect, s: &str, right: &str) {
     // The name of a part can be long.
     let w = (ui.p.measure(right, ty::SMALL, 400) + 4.0).min(h.w - ui.p.measure(s, ty::HEAD, 600) - 14.0);
     ui.right(right, h.cut_right(w), ty::SMALL, 400, ui.c.dim);
@@ -59,8 +104,8 @@ fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
-    let (st, c) = (ui.st, ui.c);
-    let mut a = ui.p.area().inset(PAD, PAD);
+    let st = ui.st;
+    let a = ui.p.area().inset(PAD, PAD);
     let i = match w {
         What::Weather => return weather(ui, a),
         What::Windows(id) => return app_windows(ui, id),
@@ -70,20 +115,39 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
             return;
         }
+        What::Joined(i) => {
+            ui.out.body = Some((a, joined_height(st, *i)));
+            return;
+        }
         What::Widget(i) => *i,
         _ => return,
+    };
+    widget(ui, a, i, false);
+}
+
+fn widget(ui: &mut Ui, mut a: Rect, i: Island, compact: bool) {
+    let (st, c) = (ui.st, ui.c);
+    let title = |ui: &mut Ui, a: &mut Rect, right: &str| {
+        let mut h = a.cut_top(24.0);
+        a.cut_top(6.0);
+        if !compact {
+            back(ui, &mut h, i);
+        }
+        title(ui, h, super::settings::island_name(i), right);
     };
     match i {
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
-            title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
+            title(ui, &mut a, &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
             big(ui, &mut a, v, tr("in use"));
-            top(ui, a, Top::Memory);
+            if !compact {
+                top(ui, a, Top::Memory);
+            }
         }
         Island::Cpu => {
             let p = &st.stats.processor;
-            title(ui, &mut a, tr("Processor"), &p.name);
+            title(ui, &mut a, &p.name);
             load(ui, &mut a, st.stats.cpu, &st.cpu);
             let mut r = a.cut_top(FACTS);
             a.cut_top(10.0);
@@ -91,29 +155,43 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let s = format!("{:.2}", m as f32 / 1000.0);
                 whole(format!("{} {}", if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s }, tr("GHz")))
             });
-            if p.sensors.temperature.is_none() {
+            let ask = match p.source {
+                _ if compact || p.sensors.temperature.is_some() => None,
+                Source::NotSetUp => Some((tr("Show temperature"), 600, c.accent)),
+                Source::Outdated => Some((tr("Update the helper"), 600, c.accent)),
+                Source::Trouble(_) => Some((tr("Not available"), 400, c.text)),
+                _ => None,
+            };
+            if let Some((ask, weight, ink)) = ask {
                 fact(ui, r.cut_left(112.0), tr("Clock speed"), &clock, c.text);
                 r.cut_left(10.0);
                 ui.card(r);
                 let q = r.inset(12.0, 9.0);
                 ui.text(tr("Temperature"), rect(q.x, q.y, q.w, 18.0), ty::SMALL, 400, c.dim);
-                ui.text(tr("Needs HWiNFO or Core Temp"), rect(q.x, q.y + 19.0, q.w, 18.0), ty::SMALL, 400, c.text);
-                let s = ui.spot(r, tr("Temperature"), round::CARD, Act::Open(What::Settings(Page::Bar)));
-                s.detail = tr("Needs HWiNFO or Core Temp").into();
+                ui.text(ask, rect(q.x, q.y + 19.0, q.w, 18.0), ty::SMALL, weight, ink);
+                ui.spot(r, tr("Temperature"), round::CARD, Act::Open(What::Thermometer)).detail = ask.into();
             } else {
-                facts(ui, r, &[heat(st, &c, p.sensors.temperature), Some((tr("Clock speed"), clock, c.text)), fan(&c, p.sensors.fan)]);
+                // On its way.
+                let none = || (tr("Temperature"), "–".into(), c.text);
+                facts(ui, r, &[heat(st, &c, p.sensors.temperature).or_else(|| Some(none())), Some((tr("Clock speed"), clock, c.text)), fan(&c, p.sensors.fan)]);
             }
-            top(ui, a, Top::Processor);
+            if !compact {
+                top(ui, a, Top::Processor);
+            }
         }
         Island::Gpu => {
             let Some(g) = &st.stats.gpu else {
-                title(ui, &mut a, tr("Graphics card"), "");
+                title(ui, &mut a, "");
                 ui.center(tr("Not available"), a, ty::BODY, 400, c.dim);
                 return;
             };
-            title(ui, &mut a, tr("Graphics card"), &g.name);
+            title(ui, &mut a, &g.name);
             load(ui, &mut a, g.load, &st.gpu);
             let r = a.cut_top(FACTS);
+            if compact {
+                facts(ui, r, &[Some((tr("Video memory"), bytes(g.used), c.text)), heat(st, &c, g.temperature), fan(&c, g.fan)]);
+                return;
+            }
             a.cut_top(10.0);
             ui.card(r);
             let mut q = r.inset(12.0, 9.0);
@@ -127,8 +205,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
             top(ui, a, Top::Gpu);
         }
         Island::Network => {
-            title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
-            let r = a.cut_top(138.0);
+            title(ui, &mut a, if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
+            let r = a.cut_top(if compact { CHART } else { 138.0 });
             a.cut_top(12.0);
             ui.card(r);
             let peak = st.traffic.iter().flat_map(|t| [t.0, t.1]).fold(64.0 * 1024.0, f32::max);
@@ -137,7 +215,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 while h.len() < 60 {
                     h.insert(0, 0.0);
                 }
-                ui.p.chart(r.inset(12.0, 16.0), &h, 2.0, col, k == 0);
+                ui.p.chart(rect(r.x + 12.0, r.y + 22.0, r.w - 24.0, r.h - 34.0), &h, 2.0, col, k == 0);
             }
             ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), ty::CAPTION, 400, c.faint);
             for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.good)]) {
@@ -148,30 +226,68 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
         }
         Island::Disk => {
-            title(ui, &mut a, tr("Disks"), "");
-            a.cut_top(4.0);
+            title(ui, &mut a, "");
+            if !compact {
+                a.cut_top(4.0);
+            }
             for d in &st.stats.disks {
-                let r = a.cut_top(72.0).inset(0.0, 4.0);
+                let r = if compact { a } else { a.cut_top(72.0).inset(0.0, 4.0) };
                 ui.card(r);
                 let mut q = r.inset(14.0, 11.0);
-                let name = if d.label.is_empty() { format!("{} {}", tr("Disk"), whole(format!("({}:)", d.letter))) } else { format!("{} ({}:)", d.label, d.letter) };
+                let label = if d.label.is_empty() { tr("Disk") } else { &d.label };
+                let name = format!("{label} {}", whole(format!("({}:)", d.letter)));
                 let mut t = q.cut_top(20.0);
-                ui.right(&format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free))), t.cut_right(180.0), ty::SMALL, 400, c.dim);
+                let facts = format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free)));
+                ui.right(&facts, t.cut_right(ui.p.measure(&facts, ty::SMALL, 400).ceil() + 1.0), ty::SMALL, 400, c.dim);
+                t.cut_right(8.0);
                 ui.text(&name, t, ty::BODY, 600, c.text);
-                meter(ui, rect(q.x, q.bottom() - 10.0, q.w, 7.0), 1.0 - d.free as f32 / d.total.max(1) as f32);
-                ui.spot(r, &name, round::CARD, Act::Url(format!("{}:\\", d.letter)));
+                let mut line = rect(q.x, q.bottom() - 15.0, q.w, 17.0);
+                let heat = d.heat.filter(|_| st.cfg.bar.temperatures).map(|h| (degrees(st, h.now), h.warning.map_or(c.dim, |w| heat_against(&c, h.now, w, c.dim))));
+                if let Some((t, col)) = &heat {
+                    ui.right(t, line.cut_right(ui.p.measure(t, ty::SMALL, 600).ceil() + 1.0), ty::SMALL, 600, *col);
+                    line.cut_right(10.0);
+                }
+                meter(ui, rect(line.x, line.y + 5.0, line.w, 7.0), 1.0 - d.free as f32 / d.total.max(1) as f32);
+                if compact {
+                    return;
+                }
+                let s = ui.spot(r, &name, round::CARD, Act::Url(format!("{}:\\", d.letter)));
+                s.detail = heat.map_or(String::new(), |h| format!("{} {}", tr("Temperature"), h.0));
+            }
+            if compact {
+                ui.center(tr("Not available"), a, ty::BODY, 400, c.dim);
+                return;
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
         }
+        Island::ScreenTime if compact => {
+            title(ui, &mut a, tr("Today"));
+            ui.text(&span(st.screen.total(st.today())), a, ty::HERO, 600, c.text);
+        }
         Island::ScreenTime => screen(ui, a),
+        Island::Ai => {
+            let what = match st.cfg.ai.count {
+                // Each ring says it.
+                _ if compact => "",
+                Count::Left => tr("What is left"),
+                Count::Used => tr("What is used"),
+            };
+            title(ui, &mut a, what);
+            if compact {
+                rings(ui, a);
+            } else {
+                a.cut_top(4.0);
+                limits(ui, a);
+            }
+        }
         Island::Wallpaper => {
-            title(ui, &mut a, tr("Wallpaper"), "");
+            title(ui, &mut a, "");
             a.cut_top(4.0);
             let foot = a.cut_bottom(34.0);
             a.cut_bottom(10.0);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
-            ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
+            ui.out.body = Some((a, wallpaper_height(st.wallpapers.len())));
         }
         Island::Apps => {
             let tasks = st.tasks_on(ui.ctx.monitor);
@@ -287,18 +403,19 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), ty::SMALL, 400, c.dim);
     a.cut_top(8.0);
     let row = a.cut_top(24.0).columns(3, 4.0);
-    for (r, (l, v)) in
-        row.into_iter().zip([(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))), (tr("Humidity"), smooth_core::i18n::percent(w.humidity.round()))])
-    {
+    let metrics = [(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))), (tr("Humidity"), smooth_core::i18n::percent(w.humidity.round()))];
+    for (i, (mut r, (l, v))) in row.into_iter().zip(metrics).enumerate() {
         let lw = ui.p.measure(l, ty::SMALL, 400) + 5.0;
-        ui.text(l, r, ty::SMALL, 400, c.faint);
-        ui.text(&v, rect(r.x + lw, r.y, r.w - lw, r.h), ty::SMALL, 600, c.dim);
+        let space = (r.w - lw - ui.p.measure(&v, ty::SMALL, 600)).max(0.0);
+        r.cut_left(space * i as f32 / 2.0);
+        ui.text(l, r.cut_left(lw), ty::SMALL, 400, c.faint);
+        ui.text(&v, r, ty::SMALL, 600, c.dim);
     }
     a.cut_top(10.0);
     let hours = a.cut_top(92.0);
     ui.card(hours);
     for (r, (h, t, s, rain)) in hours.inset(8.0, 8.0).columns(7, 0.0).into_iter().zip(w.hours.iter().step_by(2)) {
-        ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), 10.8, 400, c.faint);
+        ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), ty::CAPTION, 400, c.faint);
         ui.p.text(sky_glyph(*s, (6..21).contains(h)), rect(r.x, r.y + 18.0, r.w, 24.0), Ui::style(17.0, 400, c.text, smooth_compose::Align::Center));
         ui.center(&degrees(st, *t), rect(r.x, r.y + 43.0, r.w, 18.0), ty::BODY, 600, c.text);
         ui.center(&if *rain >= 10.0 { smooth_core::i18n::percent(rain.round()) } else { String::new() }, rect(r.x, r.y + 61.0, r.w, 14.0), ty::CAPTION, 400, c.accent);
@@ -311,8 +428,8 @@ fn weather(ui: &mut Ui, mut a: Rect) {
         ui.text(&name, r.cut_left(108.0), ty::BODY, 400, c.text);
         ui.p.text(sky_glyph(*s, true), r.cut_left(34.0), Ui::style(15.0, 400, c.text, smooth_compose::Align::Center));
         ui.right(&degrees(st, *l), r.cut_left(38.0), ty::SMALL, 400, c.dim);
-        ui.right(&degrees(st, *h), r.cut_right(36.0), ty::SMALL, 600, c.text);
-        let b = rect(r.x + 10.0, r.cy() - 2.5, r.w - 14.0, 5.0);
+        ui.text(&degrees(st, *h), r.cut_right(36.0), ty::SMALL, 600, c.text);
+        let b = rect(r.x + 10.0, r.cy() - 2.5, r.w - 20.0, 5.0);
         let k = (hi - lo).max(1.0);
         ui.p.fill(b, 2.5, c.track);
         ui.p.fill_gradient(rect(b.x + b.w * (l - lo) / k, b.y, (b.w * (h - l) / k).max(5.0), 5.0), 2.5, &[(0.0, c.accent), (1.0, c.warn)], true);
@@ -335,12 +452,14 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let today = st.today();
     let day = today.add(st.screen_day);
-    let mut h = a.cut_top(34.0);
+    let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
+    back(ui, &mut h, Island::ScreenTime);
+    let next = h.cut_right(30.0).center(28.0, 28.0);
     if st.screen_day < 0 {
-        ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Next day"), Act::ScreenDay(st.screen_day + 1));
+        ui.icon_button(next, g::RIGHT, tr("Next day"), Act::ScreenDay(st.screen_day + 1));
     } else {
-        h.cut_right(30.0);
+        ui.p.icon(g::RIGHT, next, 15.0, c.faint);
     }
     ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Previous day"), Act::ScreenDay(st.screen_day - 1));
     let name = match st.screen_day {
@@ -363,12 +482,12 @@ fn screen(ui: &mut Ui, mut a: Rect) {
         ui.p.fill(bar, round::TINY, c.card);
         let q = rect(bar.x, bar.bottom() - (bar.h * v).max(if v > 0.0 { 8.0 } else { 0.0 }), bar.w, (bar.h * v).max(8.0));
         if v > 0.0 {
-            ui.p.fill(q, 8.0, if d == day { c.accent } else { c.accent.alpha(0.38) });
+            ui.p.fill(q, round::TINY, if d == day { c.accent } else { c.accent.alpha(0.38) });
         }
         ui.center(
             weekday_short(d.weekday()).trim_end_matches('.'),
             rect(r.x - 4.0, r.bottom() - 19.0, r.w + 8.0, 16.0),
-            11.0,
+            ty::CAPTION,
             if d == day { 600 } else { 400 },
             if d == day { c.text } else { c.faint },
         );
@@ -376,7 +495,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
             ui.spot(r, &format!("{}: {}", weekday(d.weekday()), span(st.screen.total(d))), round::SMALL, Act::ScreenDay(d.days() - today.days())).role = Role::Radio(d == day);
         }
     }
-    let top = st.screen.top(day, 6);
+    let top = st.screen.top(day, TOP);
     if top.is_empty() {
         ui.text(tr("Nothing recorded that day"), a.cut_top(38.0), ty::BODY, 400, c.faint);
     }
@@ -386,6 +505,222 @@ fn screen(ui: &mut Ui, mut a: Rect) {
         r.cut_left(10.0);
         ui.right(&span(s), r.cut_right(74.0), ty::SMALL, 600, c.text);
         ui.text(&st.app_name(&id), r, ty::BODY, 400, c.text);
+    }
+}
+
+// AI usage.
+
+const CARD_GAP: f32 = 10.0;
+const LIMIT: f32 = 44.0;
+const LINE: f32 = 21.0;
+const PRESS: f32 = 40.0;
+
+/// The part of an account below its name.
+enum Row {
+    Limit(Window),
+    Line(String, Color),
+    /// A line with something to press next to it.
+    Press(String, &'static str, Act),
+}
+impl Row {
+    fn height(&self) -> f32 {
+        match self {
+            Row::Limit(_) => LIMIT,
+            Row::Line(..) => LINE,
+            Row::Press(..) => PRESS,
+        }
+    }
+}
+struct Card {
+    name: String,
+    maker: String,
+    /// What the plan is called.
+    plan: String,
+    /// How old the numbers are, when that is worth knowing.
+    old: String,
+    rows: Vec<Row>,
+}
+impl Card {
+    fn height(&self) -> f32 {
+        24.0 + HEAD + self.rows.iter().map(Row::height).sum::<f32>()
+    }
+}
+
+/// What a limit counts, by how long it runs.
+pub fn window_name(w: &Window) -> String {
+    let time = match (w.length + 1800) / 3600 {
+        0 => "",
+        5 => tr("5 hours"),
+        1..=30 => tr("Day"),
+        31..=300 => tr("Week"),
+        _ => tr("Month"),
+    };
+    match (w.label.as_str(), time) {
+        ("", "") => tr("Limit").into(),
+        ("", t) => t.into(),
+        (l, "") => l.into(),
+        (l, t) => format!("{t} · {l}"),
+    }
+}
+/// The worst that is about to happen to an account.
+fn trouble(p: &Plan, now: i64) -> Option<String> {
+    let soon = p.windows.iter().filter(|w| w.used < 99.5).filter_map(|w| Some((w.runs_out(now)?, w)));
+    soon.min_by_key(|s| s.0).map(|(s, w)| format!("{}: {}", window_name(w), tr("runs out in {} at this pace").replace("{}", &span(s))))
+}
+fn plan_card(st: &State, p: &Plan) -> Card {
+    let (c, now) = (&st.pal, smooth_platform::util::now());
+    let mut rows: Vec<Row> = p.windows.iter().map(|w| Row::Limit(w.current(now))).collect();
+    let old = now - p.seen;
+    let stale = old > 1500 && p.seen > 0;
+    if let Some(t) = st.ai.readings.values().find(|r| r.plans.iter().any(|x| x.id == p.id)).and_then(|r| r.trouble).filter(|_| stale) {
+        rows.push(Row::Line(why_not(t).into(), c.warn));
+    }
+    rows.extend(trouble(p, now).map(|t| Row::Line(t, c.warn)));
+    if !p.credits.is_empty() {
+        rows.push(Row::Line(format!("{}: {}", tr("Credits"), whole(p.credits.clone())), c.dim));
+    }
+    if p.spare > 0 {
+        let text = plural(p.spare as u64, "saved reset", "saved resets");
+        rows.push(if p.id == "codex" && !st.ai.resetting { Row::Press(text, tr("Use one"), Act::Open(What::Menu(Menu::UseReset))) } else { Row::Line(text, c.dim) });
+    }
+    rows.extend(st.warm_line(&p.id).map(|(text, press)| if press { Row::Press(text, tr("Start now"), Act::WarmUp(p.id.clone())) } else { Row::Line(text, c.dim) }));
+    Card {
+        name: p.name.clone(),
+        maker: p.maker.clone(),
+        plan: st.cfg.ai.plan_name(p).into(),
+        old: if stale { tr("{} ago").replace("{}", &smooth_core::i18n::rough(old)) } else { String::new() },
+        rows,
+    }
+}
+/// Why a service has no numbers. One that is not on this PC is nothing to talk about here.
+pub fn why_not(t: Trouble) -> &'static str {
+    match t {
+        Trouble::Missing => tr("Not on this PC"),
+        Trouble::SignedOut => tr("Not signed in. Sign in with its own tool"),
+        Trouble::Unreadable => tr("Could not read the limits"),
+    }
+}
+fn accounts(st: &State) -> impl Iterator<Item = &Plan> {
+    st.ai.accounts.iter().zip(seats(&st.cfg.ai, &st.ai.accounts)).filter_map(|(p, seat)| (seat != Seat::Hidden).then_some(p))
+}
+
+fn asking(st: &State) -> bool {
+    st.ai.readings.values().any(|r| r.busy)
+}
+
+fn rings(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let now = smooth_platform::util::now();
+    let mut plans = accounts(st).peekable();
+    if plans.peek().is_none() {
+        ui.center(if asking(st) { tr("Loading…") } else { tr("No limits found") }, a, ty::BODY, 400, c.dim);
+    }
+    for p in plans {
+        let mut r = a.cut_top(ACCOUNT);
+        let ring = r.cut_left(36.0);
+        if let Some(w) = p.main(st.cfg.ai.number, now) {
+            let v = w.used / 100.0;
+            ui.p.ring(ring.cx(), ring.cy(), 12.0, 2.2, st.cfg.ai.shown(v), load_color(&c, v), load_track(&c, v));
+            let value = limit(&st.cfg.ai, w.used);
+            ui.right(&value, r.cut_right(ui.p.measure(&value, ty::BODY, 600) + 4.0), ty::BODY, 600, c.text);
+        } else {
+            ui.right(tr("Not available"), r.cut_right(112.0), ty::SMALL, 400, c.dim);
+        }
+        ui.text(&p.name, r.inset(6.0, 0.0), ty::BODY, 400, c.text);
+    }
+}
+
+fn cards(st: &State) -> Vec<Card> {
+    let mut v: Vec<Card> = accounts(st).map(|p| plan_card(st, p)).collect();
+    for (s, r) in st.ai.readings.iter().filter(|(_, r)| r.plans.is_empty()) {
+        if let Some(t) = r.trouble.filter(|t| *t != Trouble::Missing) {
+            let name = s.name();
+            v.push(Card { name: name.into(), maker: name.into(), plan: String::new(), old: String::new(), rows: vec![Row::Line(why_not(t).into(), st.pal.warn)] });
+        }
+    }
+    v
+}
+fn cards_height(cards: &[Card]) -> f32 {
+    if cards.is_empty() {
+        return 160.0;
+    }
+    cards.iter().map(Card::height).sum::<f32>() + (cards.len() - 1) as f32 * CARD_GAP
+}
+
+fn limits(ui: &mut Ui, mut a: Rect) {
+    let st = ui.st;
+    let busy = asking(st);
+    let mut foot = quick::footer(&mut a);
+    quick::refresh(ui, &mut foot, busy, Act::AiRefresh);
+    ui.button(foot, None, tr("Open settings"), Kind::Normal, Act::Open(What::Settings(Page::Ai)));
+    let cards = cards(st);
+    if cards.is_empty() {
+        let (title, sub) = if busy { (tr("Looking for your AI accounts…"), "") } else { (tr("No limits found"), tr("Sign in to an AI tool on this PC")) };
+        return ui.empty(a, g::BOLT, title, sub);
+    }
+    ui.out.body = Some((a, cards_height(&cards)));
+}
+fn card(ui: &mut Ui, r: Rect, card: &Card) {
+    let (st, c, now) = (ui.st, ui.c, smooth_platform::util::now());
+    ui.card(r);
+    let mut q = r.inset(15.0, 12.0);
+    let mut h = q.cut_top(HEAD);
+    h.h = 22.0;
+    // The program of that service lends its icon, if it is here.
+    let icon = h.cut_left(22.0);
+    match st.ai_icon(&card.maker) {
+        Some(i) => ui.picture(&i, icon),
+        None => letter(ui.p, &c, &card.maker, icon),
+    }
+    h.cut_left(9.0);
+    if !card.old.is_empty() {
+        let w = ui.p.measure(&card.old, ty::CAPTION, 400) + 4.0;
+        ui.right(&card.old, h.cut_right(w), ty::CAPTION, 400, c.faint);
+    }
+    let w = (ui.p.measure(&card.name, ty::BODY, 600) + 8.0).min(h.w);
+    ui.text(&card.name, h.cut_left(w), ty::BODY, 600, c.text);
+    if !card.plan.is_empty() {
+        ui.text(&card.plan, h, ty::SMALL, 400, c.faint);
+    }
+    for row in &card.rows {
+        let mut l = q.cut_top(row.height());
+        let w = match row {
+            Row::Limit(w) => w,
+            Row::Line(text, col) => {
+                ui.text(text, l, ty::SMALL, 400, *col);
+                continue;
+            }
+            Row::Press(text, label, act) => {
+                let b = l.cut_right(ui.button_width(None, label)).center(ui.button_width(None, label), 30.0);
+                ui.button(b, None, label, Kind::Normal, act.clone()).detail = format!("{}, {text}", card.name);
+                l.cut_right(8.0);
+                ui.text(text, l, ty::SMALL, 400, c.dim);
+                continue;
+            }
+        };
+        let v = w.used / 100.0;
+        let shown = st.cfg.ai.shown(v);
+        let mut t = l.cut_top(20.0);
+        ui.right(&percent(shown), t.cut_right(44.0), ty::BODY, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
+        let left = w.resets_at - now;
+        let when = match left {
+            _ if w.resets_at == 0 => String::new(),
+            1.. => tr("resets in {}").replace("{}", &span(left)),
+            _ => tr("just reset").into(),
+        };
+        let long = ui.p.measure(&when, ty::SMALL, 400) + 6.0;
+        ui.right(&when, t.cut_right(long), ty::SMALL, 400, c.faint);
+        ui.text(&window_name(w), t, ty::BODY, 400, c.dim);
+        let bar = rect(l.x, l.y + 5.0, l.w, 7.0);
+        ui.p.fill(bar, 3.5, load_track(&c, v));
+        if shown > 0.0 {
+            ui.p.fill(rect(bar.x, bar.y, (bar.w * shown.min(1.0)).max(7.0), 7.0), 3.5, load_color(&c, v));
+        }
+        // Where an even pace would be by now.
+        if let Some(g) = w.gone(now) {
+            let x = bar.x + bar.w * st.cfg.ai.shown(g);
+            ui.p.fill(rect(x.clamp(bar.x + 1.0, bar.right() - 3.0), bar.y - 2.0, 2.0, 11.0), 1.0, c.text.alpha(0.55));
+        }
     }
 }
 
@@ -414,10 +749,11 @@ fn app_windows(ui: &mut Ui, id: &str) {
             super::home::transport_keys(ui, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)))
         });
     }
-    let rows = list.len().div_ceil(4).max(1);
+    let cols = preview_columns(ui.ctx.w);
+    let rows = list.len().div_ceil(cols).max(1);
     let step = ((area.h - 20.0) / rows as f32).min(176.0);
     for (n, w) in list.iter().enumerate() {
-        let r = rect(13.0 + (n % 4) as f32 * 236.0, 13.0 + (n / 4) as f32 * step, PREVIEW.0, step - 6.0);
+        let r = rect(13.0 + (n % cols) as f32 * 236.0, 13.0 + (n / cols) as f32 * step, PREVIEW.0, step - 6.0);
         let on = w.hwnd == st.active;
         if on {
             ui.p.fill(r, round::CONTROL, c.accent.alpha(0.18));
@@ -458,12 +794,30 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
 pub fn body(ui: &mut Ui, w: &What) {
     let st = ui.st;
     let mut a = ui.p.area();
+    if let What::Joined(i) = w {
+        for (n, &part) in st.cfg.bar.parts(i).iter().enumerate() {
+            if n > 0 {
+                let gap = a.cut_top(SECTION_GAP);
+                ui.p.fill(rect(gap.x, gap.cy(), gap.w, 1.0), 0.0, ui.c.line);
+            }
+            let r = a.cut_top(section_height(st, part));
+            ui.spot(r, super::settings::island_name(part), round::CARD, Act::Open(What::Widget(part)));
+            widget(ui, r, part, true);
+        }
+        return;
+    }
+    if *w == What::Widget(Island::Ai) {
+        for c in cards(st) {
+            card(ui, a.cut_top(c.height()), &c);
+            a.cut_top(CARD_GAP);
+        }
+        return;
+    }
     if *w != What::Widget(Island::Wallpaper) {
         return;
     }
     for row in st.wallpapers.chunks(3) {
-        for (p, r) in row.iter().zip(a.cut_top(88.0).columns(3, 8.0)) {
-            let r = rect(r.x, r.y, r.w, r.h - 8.0);
+        for (p, r) in row.iter().zip(a.cut_top(80.0).columns(3, 8.0)) {
             match st.icon(&format!("wall:{p}")) {
                 Some(b) => ui.p.image(&b, r, round::CONTROL, 1.0),
                 None => ui.p.fill(r, round::CONTROL, ui.c.card),
@@ -471,6 +825,7 @@ pub fn body(ui: &mut Ui, w: &What) {
             let name = smooth_platform::util::file_stem(p);
             ui.spot(r, &name, round::CONTROL, Act::Wallpaper(p.clone()));
         }
+        a.cut_top(8.0);
     }
 }
 
@@ -486,6 +841,53 @@ mod tests {
             st.players.push(Player { key, app: app.into(), playing: key == 1, can_play_pause: true, can_prev: false, can_next: false });
         }
         st
+    }
+
+    #[test]
+    fn joined_panels_follow_every_part_and_scroll_on_short_screens() {
+        use crate::views::{topic, topics};
+        use Island::*;
+        let mut st = example();
+        st.cfg.bar.order.extend([Ai, ScreenTime, Network]);
+        for i in [Cpu, Ai, ScreenTime, Network] {
+            st.cfg.bar.join(Memory, i);
+        }
+        let panel = What::Joined(Memory);
+        let ctx = Ctx { apps: 0, monitor: 1, w: 900.0, h: 540.0 };
+        let (width, height) = size(&st, ctx, &panel);
+        assert_eq!(width, size(&st, ctx, &What::Widget(Cpu)).0);
+        assert!(height < joined_height(&st, Memory) && height <= ctx.h - 90.0);
+        let full = Ctx { h: 1600.0, ..ctx };
+        assert_eq!(size(&st, full, &panel).1, joined_height(&st, Memory) + 2.0 * PAD);
+        for bit in [topic::STATS, topic::SCREEN, topic::AI, topic::CLOCK] {
+            assert_ne!(topics(&st, &What::Island(Memory)) & bit, 0);
+            assert_ne!(topics(&st, &panel) & bit, 0);
+        }
+        assert_ne!(topics(&st, &panel) & topic::NET, 0);
+        assert_eq!(topics(&st, &What::Widget(Memory)) & topic::AI, 0);
+    }
+
+    #[test]
+    fn lists_leave_gaps_only_between_rows() {
+        assert_eq!([0, 1, 3, 4, 12].map(wallpaper_height), [0.0, 80.0, 80.0, 168.0, 344.0]);
+        let card = || Card { name: String::new(), maker: String::new(), plan: String::new(), old: String::new(), rows: vec![] };
+        let cards = [card(), card()];
+        assert_eq!(cards_height(&cards[..1]), cards[0].height());
+        assert_eq!(cards_height(&cards), 2.0 * cards[0].height() + CARD_GAP);
+    }
+
+    #[test]
+    fn screen_time_counts_only_the_apps_on_the_chosen_day() {
+        let mut st = example();
+        let ctx = Ctx { apps: 0, monitor: 1, w: 1920.0, h: 1080.0 };
+        let height = |st: &State| size(st, ctx, &What::Widget(Island::ScreenTime)).1;
+        let empty = height(&st);
+        for n in 0..8 {
+            st.screen.add(st.today(), &n.to_string(), 60);
+            assert_eq!(height(&st), empty + n.min(5) as f32 * 38.0);
+        }
+        st.screen_day = -1;
+        assert_eq!(height(&st), empty);
     }
 
     #[test]
@@ -514,6 +916,13 @@ mod tests {
     }
 
     #[test]
+    fn limits_are_named_by_how_long_they_run() {
+        let w = |label: &str, length| window_name(&Window { label: label.into(), used: 0.0, resets_at: 0, length });
+        assert_eq!([w("", 18000), w("", 7 * 86400), w("", 28 * 86400), w("", 86400), w("", 0), w("Chat", 0)], ["5 hours", "Week", "Month", "Day", "Limit", "Chat"].map(String::from));
+        assert_eq!(w("Fable", 7 * 86400), "Week · Fable");
+    }
+
+    #[test]
     fn preview_has_no_controls_for_ambiguous_disabled_or_read_only_sessions() {
         let mut st = example();
         st.players[0].app = "Player.exe".into();
@@ -526,6 +935,17 @@ mod tests {
         assert!(preview_player(&st, "Player").is_none());
         st.players[0].can_next = true;
         assert!(preview_player(&st, "Player").is_some());
+    }
+
+    #[test]
+    fn previews_wrap_on_a_portrait_screen() {
+        let mut st = example();
+        for hwnd in 2..=4 {
+            st.owner.insert(hwnd, "Player".into());
+            st.wins.push(Win { hwnd, ..st.wins[0].clone() });
+        }
+        let ctx = Ctx { w: 831.0, h: 1440.0, monitor: 1, apps: 1 };
+        assert_eq!(size(&st, ctx, &What::Windows("Player".into())), (728.0, 372.0 + TRANSPORT));
     }
 
     #[test]

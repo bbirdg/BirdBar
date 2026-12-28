@@ -28,5 +28,5 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
       - run: cargo test --workspace --locked
       # The setup is only made for a release otherwise, and then it is late to hear that it cannot be.
-      - run: cargo build --profile fast --locked -p smooth-shell
+      - run: cargo build --profile fast --locked -p smooth-shell -p birdbar-sensors
       - run: .\installer\build.ps1 -Exe ..\target\fast\birdbar.exe

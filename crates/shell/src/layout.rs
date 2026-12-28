@@ -13,12 +13,31 @@ pub const MARGIN: f32 = 8.0;
 /// The strip kept free for the bar.
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 
+/// A group left out of the row must not fit again just because we stopped asking for its figures.
+pub fn keep_widths(st: &mut State, sh: &Shared, ctx: Ctx, ask: smooth_platform::stats::Ask) {
+    let skipped = |i: &Island| match i {
+        Island::Cpu => st.cfg.bar.temperatures && !ask.sensors,
+        Island::Gpu => !ask.gpu,
+        Island::Disk => !ask.disks,
+        _ => false,
+    };
+    for i in st.cfg.bar.glasses() {
+        if !st.cfg.bar.parts(&i).iter().any(skipped) {
+            st.hidden_widths.remove(&i);
+        } else if !st.hidden_widths.contains_key(&i) {
+            let width = bar::size(st, sh, ctx, i).0;
+            st.hidden_widths.insert(i, width);
+        }
+    }
+}
+
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.order;
+    let order = st.cfg.bar.glasses();
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
-    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    let width = |i| st.hidden_widths.get(&i).copied().unwrap_or_else(|| bar::size(st, sh, *ctx, i).0);
+    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { width(*i) } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
@@ -145,6 +164,37 @@ mod tests {
         assert!(width > 42.0 && width <= ctx.w * 0.2);
     }
 
+    #[test]
+    fn a_hidden_group_does_not_shrink_between_samples() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.temperatures = true;
+        st.cfg.bar.join(Island::Cpu, Island::Memory);
+        st.stats.processor.sensors.temperature = Some(65.0);
+        let width = |st: &State, ctx: &mut Ctx| islands(st, &sh, ctx, None).into_iter().find(|p| p.0 == Island::Cpu).unwrap().1.w;
+        let hot = width(&st, &mut ctx);
+        keep_widths(&mut st, &sh, ctx, Default::default());
+        st.stats = Default::default();
+        assert_eq!(width(&st, &mut ctx), hot);
+        keep_widths(&mut st, &sh, ctx, smooth_platform::stats::Ask { sensors: true, ..Default::default() });
+        assert!(width(&st, &mut ctx) < hot);
+    }
+
+    #[test]
+    fn joined_parts_share_one_place_on_both_edges() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let separate = [Island::Cpu, Island::Memory].map(|i| bar::size(&st, &sh, ctx, i).0);
+        st.cfg.bar.join(Island::Cpu, Island::Memory);
+        for edge in [Edge::Top, Edge::Bottom] {
+            st.cfg.bar.edge = edge;
+            let row = islands(&st, &sh, &mut ctx, None);
+            assert!(!row.iter().any(|p| p.0 == Island::Memory));
+            let r = row.iter().find(|p| p.0 == Island::Cpu).unwrap().1;
+            assert!(r.w > separate[0] && r.w < separate.iter().sum());
+            assert_eq!(r.cy() < ctx.h / 2.0, edge == Edge::Top);
+        }
+    }
     #[test]
     fn neighbours_make_room_for_an_open_panel() {
         let sh = shared();

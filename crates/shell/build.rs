@@ -2,7 +2,13 @@
 fn main() {
     println!("cargo:rerun-if-changed=res");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("res/birdbar.ico")
+    // Shortcuts keep these numbers across updates. Explorer shows the lowest one on the file.
+    r.set_icon_with_id("res/logo/clear.ico", "101")
+        .set_icon_with_id("res/logo/dark.ico", "102")
+        .set_icon_with_id("res/logo/blue.ico", "103")
+        .set_icon_with_id("res/logo/aurora.ico", "104")
+        .set_icon_with_id("res/logo/bird.ico", "105")
+        .set_icon_with_id("res/logo/light.ico", "106")
         .set_manifest_file("res/birdbar.manifest")
         .set("ProductName", "BirdBar")
         .set("FileDescription", "BirdBar")

@@ -3,10 +3,13 @@ pub mod bar;
 pub mod clips;
 pub mod home;
 pub mod menu;
+pub mod pc_alerts;
+pub mod playlists;
 pub mod quick;
 pub mod settings;
 pub mod start;
 pub mod switcher;
+pub mod thermometer;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
@@ -42,6 +45,7 @@ pub mod topic {
     pub const PLAYERS: u32 = 1 << 24;
     pub const KEYBOARD: u32 = 1 << 25;
     pub const UPDATE: u32 = 1 << 26;
+    pub const AI: u32 = 1 << 28;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -54,6 +58,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Clips => tr("Clipboard").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
+        What::Thermometer => tr("Processor temperature").into(),
         What::Quick(_) => tr("Quick settings").into(),
         What::Weather => tr("Weather").into(),
         What::Windows(id) => st.app_name(id),
@@ -62,13 +67,23 @@ pub fn title(st: &State, w: &What) -> String {
         What::Welcome(_) => smooth_core::APP.into(),
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
+        What::Menu(Menu::UseReset) => tr("Use a saved reset now?").into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
-        What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
+        What::Island(i) | What::Joined(i) => settings::names(st.cfg.bar.parts(i)),
+        What::Widget(i) => settings::island_name(*i).into(),
     }
 }
 
-pub fn topics(w: &What) -> u32 {
+pub fn topics(st: &State, w: &What) -> u32 {
+    match w {
+        What::Island(i) => st.cfg.bar.parts(i).iter().fold(0, |bits, &part| bits | single_topics(&What::Island(part))),
+        What::Joined(i) => st.cfg.bar.parts(i).iter().fold(0, |bits, &part| bits | single_topics(&What::Widget(part))),
+        _ => single_topics(w),
+    }
+}
+
+fn single_topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
@@ -78,15 +93,18 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Gpu | I::Disk | I::Network) => STATS,
-        What::Widget(I::Memory | I::Cpu | I::Gpu | I::Disk | I::Network) => STATS | ICONS,
+        What::Widget(I::Memory | I::Cpu | I::Gpu | I::Disk) => STATS | ICONS,
+        What::Widget(I::Network) => STATS | NET | ICONS,
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
-        What::Widget(_) => VIEW,
+        What::Island(I::Ai) | What::Widget(I::Ai) => AI | CLOCK | ICONS,
+        What::Widget(_) | What::Joined(_) => VIEW,
         What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
+        What::Thermometer => VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,
@@ -98,8 +116,7 @@ pub fn topics(w: &What) -> u32 {
     }
 }
 
-/// What a surface is, in two parts: the panel around the list, and the list in it. The month
-/// in Home is in neither: opening it only makes the panel taller, painted in place.
+/// What a surface is, in two parts: the panel around the list, and the list in it.
 pub struct Key {
     shell: String,
     content: String,
@@ -139,11 +156,20 @@ pub fn key(st: &State, w: &What) -> Key {
             String::new(),
         ),
         What::Island(i) => (format!("{i:?}"), String::new()),
+        What::Home if home::whole_day(st) => ("home with agenda".into(), st.day.days().to_string()),
+        What::Home if playlists::open(st) => ("home with playlists".into(), format!("{:?} {}", st.music.place, st.music.newest_first())),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
+        What::Quick(Quick::Main) => ("quick".into(), if st.mixer { "mixer".into() } else { "tray".into() }),
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
         What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
-        What::Settings(p) => ("settings".into(), format!("{p:?}")),
+        What::Settings(p) => (
+            "settings".into(),
+            match settings::sought(st) {
+                "" => format!("{p:?}"),
+                query => format!("found {query}"),
+            },
+        ),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         w => (format!("{w:?}"), String::new()),
     };
@@ -154,14 +180,15 @@ pub fn key(st: &State, w: &What) -> Key {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
-        What::Home => home::size(st, ctx),
+        What::Home => home::size(st, sh, ctx),
         What::Start => start::size(st, ctx),
         What::Clips => clips::size(ctx),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
+        What::Thermometer => thermometer::size(st, sh),
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
-        What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
+        What::Joined(_) | What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Menu(m) => menu::size(st, sh, ctx, m),
         What::Tip(t) => (sh.measure(t, ty::SMALL, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
@@ -215,9 +242,10 @@ fn view(ui: &mut Ui, w: &What) {
         What::Clips => clips::draw(ui),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
+        What::Thermometer => thermometer::draw(ui),
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
-        What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
+        What::Joined(_) | What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
         What::Menu(m) => menu::draw(ui, m),
         What::Tip(t) => {
             let mut a = ui.p.area();
@@ -244,7 +272,7 @@ fn list(ui: &mut Ui, w: &What) {
         What::Update => update::body(ui),
         What::Quick(q) => quick::body(ui, *q),
         What::Settings(p) => settings::body(ui, *p),
-        What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
+        What::Joined(_) | What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}
     }
 }
@@ -263,6 +291,13 @@ mod tests {
         st.month = true;
         assert_eq!(change(&todo, &key(&st, &What::Home)), Change::InPlace);
         assert_eq!(change(&key(&st, &What::Settings(Page::General)), &key(&st, &What::Settings(Page::Look))), Change::Content);
+        let settings = What::Settings(Page::General);
+        let mut find = |q| {
+            st.drafts.insert(Field::Settings, smooth_core::edit::TextBox::new(q));
+            key(&st, &settings)
+        };
+        assert_eq!(change(&find("bar"), &find(" bar ")), Change::InPlace);
+        assert_eq!(change(&find("bar"), &find("timer")), Change::Content);
         let clips = key(&st, &What::Clips);
         st.sort = smooth_core::stash::Sort::Pictures;
         assert_eq!(change(&clips, &key(&st, &What::Clips)), Change::Content);

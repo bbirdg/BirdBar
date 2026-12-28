@@ -336,6 +336,10 @@ pub fn decimal_comma() -> bool {
 pub fn tr(en: &'static str) -> &'static str {
     current().texts().one.get(en).copied().unwrap_or(en)
 }
+/// The English of a text that `tr` gave.
+pub fn source(text: &str) -> Option<&'static str> {
+    current().texts().one.iter().find(|(_, t)| **t == text).map(|(en, _)| *en)
+}
 /// Whether every language other than English has this text.
 pub fn known(en: &str) -> bool {
     LOCALES.iter().skip(1).all(|l| l.texts().one.contains_key(en))
@@ -360,7 +364,7 @@ pub fn plural(n: u64, one: &str, many: &str) -> String {
 
 /// `50%`, or `%50` in Turkish.
 pub fn percent(n: impl std::fmt::Display) -> String {
-    current().head().percent.replace("{}", &n.to_string())
+    whole(current().head().percent.replace("{}", &n.to_string()))
 }
 
 /// A name from the list of the language, or from English where it has none.
@@ -408,6 +412,9 @@ pub fn exact(secs: i64) -> String {
 }
 /// Only the largest unit, for how long ago something was: `8m`, `3h`, `2d`.
 pub fn rough(secs: i64) -> String {
+    if secs >= crate::date::DAY && current().head().rule == Rule::Arabic {
+        return plural((secs / crate::date::DAY) as u64, "day", "days");
+    }
     duration_units(crate::date::rough(secs))
 }
 fn duration_units(s: String) -> String {
@@ -451,14 +458,17 @@ mod tests {
         assert_eq!(exact(90), "1m 30s");
 
         assert_eq!(day_month(crate::date::Date::new(2026, 12, 24)), "24 grudnia");
+        assert_eq!(percent(78), "78%");
         assert_eq!(whole("296 GB".into()), "296 GB");
 
         set_language("ar");
+        assert_eq!([1, 2, 3, 11].map(|n| rough(n * crate::date::DAY)), ["يوم واحد", "يومان", "3 أيام", "11 يومًا"]);
         assert_eq!([f(0), f(1), f(2), f(3), f(10), f(11), f(103)], ["0 نوافذ", "نافذة واحدة", "نافذتان", "3 نوافذ", "10 نوافذ", "11 نافذة", "103 نوافذ"].map(String::from));
         assert_eq!(long_date(crate::date::Date::new(2026, 12, 24)), "الخميس، 24 ديسمبر");
         assert_eq!(day_month(crate::date::Date::new(2026, 12, 24)), "24 ديسمبر");
         assert_eq!(tr("A missing translation"), "A missing translation");
         assert_eq!(plural(3, "a thing", "things"), "3 things");
+        assert_eq!(percent(78), "\u{202A}78%\u{202C}");
         assert_eq!((rtl(), whole("296 GB".into())), (true, "\u{202A}296 GB\u{202C}".into()));
 
         set_language("klingon");

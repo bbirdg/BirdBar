@@ -1,18 +1,19 @@
 //! Everything the interface can show, and everything it can ask for.
 use smooth_compose::Bitmap;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{AppsOn, Config, Island, Screens};
-use smooth_core::date::{minutes, Date};
+use smooth_core::config::{AppsOn, Config, Island, Logo, Screens};
+use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::music::{Access, Item, Place, Song};
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -30,9 +31,12 @@ pub enum What {
     Shot,
     /// A new version, and what is new in it.
     Update,
+    /// How to get the temperature of the processor.
+    Thermometer,
     Switcher,
     Quick(Quick),
     Widget(Island),
+    Joined(Island),
     Weather,
     /// The windows of one app.
     Windows(String),
@@ -60,12 +64,20 @@ pub enum Menu {
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
+    ConfirmSession(Session),
+    ReplaceTimer,
     /// Asks first, too: what was copied is not kept anywhere else.
     Clear,
+    /// Asks first as well: a saved reset of Codex can be used only once.
+    UseReset,
     File(String),
     Bar,
+    Join(Island),
     Power,
     Keyboard,
+    PlaylistOrder,
+    SongOrder,
+    MovePlaylist(String),
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -81,11 +93,12 @@ pub enum Page {
     Alerts,
     Keys,
     Feeds,
+    Ai,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 10] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Ai, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,6 +123,18 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The search in the settings.
+    Settings,
+    /// Between which hours, and when, the 5 hours of an AI account may be started.
+    WarmHours,
+    WarmTimes,
+    AntigravityPlan,
+}
+impl Field {
+    /// What is typed here is shown to nobody.
+    pub fn secret(self) -> bool {
+        self == Field::WifiPassword
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,10 +158,23 @@ pub enum Session {
 }
 
 /// A change to the settings.
-pub type Change = Rc<dyn Fn(&mut Config)>;
+#[derive(Clone)]
+pub struct Change(pub Rc<dyn Fn(&mut Config)>);
+
+impl Change {
+    pub fn new(f: impl Fn(&mut Config) + 'static) -> Self {
+        Self(Rc::new(f))
+    }
+}
+
+impl PartialEq for Change {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 /// What happens when something is clicked.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub enum Act {
     None,
     Open(What),
@@ -155,12 +193,23 @@ pub enum Act {
     ChooseIcon(String),
     ResetIcon(String),
     CloseApp(String),
-    EndTask(String),
+    EndTask(String, Vec<isize>),
     EndProcess(u32),
     Window(isize),
     ShowDesktop,
     CloseWindow(isize),
     Media(os::media::Cmd),
+    /// Open them under the player, or close them.
+    Playlists,
+    /// Look into a playlist, a folder of them, or at what plays next.
+    Browse(Place),
+    MovePlaylist(String, usize),
+    /// The playlist that is looked at, from its newest song or its oldest.
+    OrderSongs(bool),
+    PlayMusic(String),
+    /// A song of what is looked at.
+    PlaySong(String),
+    OpenSpotify,
     Timer(i64),
     Focus,
     TimerPause,
@@ -180,8 +229,12 @@ pub enum Act {
     NoteOpen(u32),
     NoteDismiss(u32),
     NotesClear,
+    /// Show what there is to say about the computer itself.
+    PcAlerts,
+    PcDismiss(String),
     Day(Date),
     Month,
+    WholeDay,
     EventDelete(usize),
     Field(Field),
     Submit(Field),
@@ -209,11 +262,20 @@ pub enum Act {
     Reveal(String),
     Copy(String),
     Town(Town),
+    RetryTown,
     Set(Change),
     Autostart(bool),
     /// Ask for a new version now.
     LookForUpdate,
     Update,
+    /// Ask the AI services again.
+    AiRefresh,
+    /// Start the 5 hours of this AI account.
+    WarmUp(String),
+    UseReset,
+    /// Install the helper for the temperature of the processor, or a newer one.
+    AddHelper,
+    RemoveHelper,
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -264,6 +326,8 @@ pub enum To {
     /// Whoever sent it.
     Sender,
     Update,
+    PcAlerts,
+    Thermometer,
 }
 
 /// What is known about new versions.
@@ -285,14 +349,70 @@ pub enum Stage {
     Ready,
     Failed(String),
 }
+impl Stage {
+    pub fn busy(&self) -> bool {
+        matches!(self, Stage::Fetching(_) | Stage::Ready)
+    }
+}
 impl Update {
     /// A version newer than this one.
     pub fn newer(&self) -> Option<&Release> {
         self.release.as_ref().filter(|r| r.version > Version::own())
     }
     pub fn busy(&self) -> bool {
-        matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
+        self.stage.busy()
     }
+}
+
+#[derive(Default)]
+pub struct PlayerVolume {
+    pub id: u64,
+    pub source: String,
+    pub turned: i32,
+    pub level: smooth_core::music::Volume,
+    pub known: Option<Instant>,
+    pub display: Option<u8>,
+}
+
+pub struct PlaylistDrag {
+    pub uri: String,
+    pub to: usize,
+    pub y: f32,
+}
+
+/// What Spotify has told about its playlists.
+#[derive(Default)]
+pub struct Music {
+    pub session: u64,
+    pub request: u64,
+    pub watching: bool,
+    pub loading: bool,
+    /// Open under the player.
+    pub open: bool,
+    pub access: Access,
+    pub library: Vec<Item>,
+    pub volume: PlayerVolume,
+    pub order: smooth_core::music::Order,
+    pub dragging: Option<PlaylistDrag>,
+    pub place: Place,
+    /// Those of the place; none until they arrive.
+    pub songs: Option<Vec<Song>>,
+    pub covers: HashMap<String, String>,
+    pub visible: Option<std::ops::Range<usize>>,
+    pub picture_request: u64,
+    /// Spotify did not tell what is in the place.
+    pub failed: bool,
+    /// It has been told to start.
+    pub opening: bool,
+}
+
+/// The helper that reads the temperature of the processor.
+#[derive(Clone, Debug, Default)]
+pub struct Helper {
+    /// Whether it is there, as of the last look.
+    pub installed: bool,
+    /// `Ready`: it is up to Windows now, which asks for an administrator.
+    pub stage: Stage,
 }
 
 /// A screenshot the pill has on offer.
@@ -337,16 +457,20 @@ pub struct State {
     /// What programs put on their taskbar buttons, by window.
     pub badges: HashMap<isize, Rc<Bitmap>>,
     pub update: Update,
+    pub helper: Helper,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
+    logos: [OnceCell<Option<Rc<Bitmap>>>; Logo::ALL.len()],
+    pub own_icons: Vec<String>,
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
+    pub music: Music,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -362,6 +486,7 @@ pub struct State {
     pub keyboard: isize,
 
     pub stats: os::stats::Stats,
+    pub hidden_widths: HashMap<Island, f32>,
     pub cpu: VecDeque<f32>,
     pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
@@ -369,16 +494,19 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
+    /// Alerts about the computer itself.
+    pub pc: smooth_core::pc_alerts::Watch,
     pub toast: Option<Toast>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
-    pub towns: Vec<Town>,
-    /// The last search for a town found none.
-    pub no_town: bool,
+    pub town_query: u64,
+    pub towns: Option<Result<Vec<Town>, ()>>,
     pub events: Vec<Event>,
+    /// In settings order. No answer yet while loading.
+    pub calendar_loaded: Vec<bool>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub stash: Stash,
@@ -387,11 +515,13 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    pub ai: crate::ai::Known,
 
     // The interface itself.
     pub tab: Tab,
     pub day: Date,
     pub month: bool,
+    pub whole_day: bool,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -415,6 +545,15 @@ pub struct State {
 }
 
 impl State {
+    /// The swatches and the glass must agree, even when Windows has no accent.
+    pub fn accent(&self, choice: &str) -> Color {
+        match choice {
+            "windows" => self.look.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
+            hex => Color::parse(hex),
+        }
+        .unwrap_or(self.accent)
+    }
+
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -433,14 +572,18 @@ impl State {
             attention: Default::default(),
             badges: Default::default(),
             update: Update::default(),
+            helper: Helper::default(),
             tasks: vec![],
             order: vec![],
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
+            logos: Default::default(),
+            own_icons: crate::icons::own(&[], &[]),
             wanted: Default::default(),
             track: None,
             players: vec![],
+            music: Music::default(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -454,20 +597,23 @@ impl State {
             keyboards: vec![],
             keyboard: 0,
             stats: Default::default(),
+            hidden_widths: HashMap::new(),
             cpu: Default::default(),
             gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
             notes_denied: false,
+            pc: Default::default(),
             toast: None,
             shot: None,
             volume_until: None,
             tray: vec![],
             weather: None,
-            towns: vec![],
-            no_town: false,
+            town_query: 0,
+            towns: None,
             events: vec![],
+            calendar_loaded: vec![],
             own: vec![],
             todos: vec![],
             stash: Default::default(),
@@ -476,9 +622,11 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            ai: Default::default(),
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
+            whole_day: false,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -495,6 +643,13 @@ impl State {
             autostart: false,
             can_hibernate: false,
         }
+    }
+    /// A shortcut to a tab also puts away whatever covers it.
+    pub fn show_tab(&mut self, tab: Tab) {
+        self.music.open = false;
+        self.whole_day = false;
+        self.month = false;
+        self.tab = tab;
     }
     pub fn today(&self) -> Date {
         Date::of(self.now)
@@ -528,8 +683,14 @@ impl State {
         let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
         self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
+    pub fn logo(&self, logo: Logo) -> Option<Rc<Bitmap>> {
+        self.logos[logo as usize].get_or_init(|| os::own_icon::picture(logo).map(|i| Bitmap::new(i.w, i.h, i.bgra))).clone()
+    }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
+        if self.own_icons.iter().any(|id| id.eq_ignore_ascii_case(key)) {
+            return self.logo(self.cfg.look.logo);
+        }
         let icons = self.icons.borrow();
         match icons.get(key) {
             Some(i) => i.clone(),
@@ -545,6 +706,12 @@ impl State {
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
         let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
+    }
+    /// The icon of an AI service, if its app is here.
+    pub fn ai_icon(&self, maker: &str) -> Option<IconRef> {
+        let id = smooth_core::usage::app(maker, self.apps.iter().map(|a| (a.id.as_str(), a.name.as_str())))?;
+        // Claude is known by the mark alone.
+        Some(IconRef::App(if maker == smooth_core::usage::Service::Claude.name() { format!("{}{id}", crate::icons::MARK) } else { id.into() }))
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {
@@ -580,6 +747,22 @@ impl State {
             own
         }
     }
+    /// A process shared with another button must be asked to close just these windows.
+    pub fn end_targets(&self, id: &str, monitor: isize, shown: &[isize]) -> (Vec<isize>, Vec<u32>) {
+        // Activation can fall back to another screen. End task must never do that.
+        let mut windows = self.windows_on(id, monitor);
+        windows.retain(|w| shown.contains(&w.hwnd) && (!self.own_only(monitor) || w.monitor == monitor));
+        let mut close = Vec::new();
+        let mut end = Vec::new();
+        for w in &windows {
+            if self.wins.iter().any(|other| other.pid == w.pid && !windows.iter().any(|own| own.hwnd == other.hwnd)) {
+                close.push(w.hwnd);
+            } else if !end.contains(&w.pid) {
+                end.push(w.pid);
+            }
+        }
+        (close, end)
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
@@ -614,8 +797,7 @@ impl State {
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
-        // Without a time they are kept at midnight.
-        let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
+        let own = self.own.iter().filter(|e| !e.all_day()).map(|e| (e.start, e.title.as_str()));
         events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
@@ -631,14 +813,63 @@ impl State {
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
+    pub fn clear_towns(&mut self) {
+        // A reply may arrive even before the next search goes out.
+        self.town_query += 1;
+        self.towns = None;
+    }
+    pub fn town_reply(&mut self, id: u64, towns: Option<Vec<Town>>) -> bool {
+        if id != self.town_query {
+            return false;
+        }
+        self.towns = Some(towns.ok_or(()));
+        true
+    }
+    /// A PC alert can show this tab even when only the pill may show messages.
+    pub fn home_notes(&self) -> &[os::notify::Note] {
+        if self.cfg.home.notifications {
+            &self.notes
+        } else {
+            &[]
+        }
+    }
     pub fn unread(&self) -> usize {
-        self.notes.len()
+        self.home_notes().len() + self.pc.list().count()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn our_app_and_pins_follow_the_logo_even_with_a_cached_icon() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let pin = smooth_core::tasks::Shortcut { id: "pin".into(), program: exe.clone(), file: "pin.lnk".into() };
+        st.own_icons = crate::icons::own(&[("app", &exe), ("other", r"C:\Other\birdbar.exe")], &[pin]);
+        let clear = Bitmap::new(1, 1, vec![0; 4]);
+        let dark = Bitmap::new(1, 1, vec![1; 4]);
+        assert!(st.logos[Logo::Clear as usize].set(Some(clear.clone())).is_ok());
+        assert!(st.logos[Logo::Dark as usize].set(Some(dark.clone())).is_ok());
+        st.icons.borrow_mut().insert("app".into(), Some(clear.clone()));
+        assert!(Rc::ptr_eq(&st.icon("app").unwrap(), &clear));
+        st.cfg.look.logo = Logo::Dark;
+        for key in ["app", "pin", "pin.lnk", &exe] {
+            assert!(Rc::ptr_eq(&st.icon(key).unwrap(), &dark));
+        }
+        assert!(st.icon("other").is_none());
+    }
+
+    #[test]
+    fn accent_sources_are_independent_of_the_selected_colour() {
+        let look = os::util::SystemLook { dark: false, transparency: true, animations: true, h24: true, language: "en", accent: Some(0xffcc99) };
+        let mut st = State::new(Config::default(), look);
+        assert_eq!(st.accent(""), st.accent);
+        assert_eq!(st.accent("windows"), smooth_core::color::rgb(0xffcc99));
+        st.look.accent = None;
+        assert_eq!(st.accent("windows"), st.accent);
+    }
+
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
@@ -658,6 +889,12 @@ mod tests {
         assert_eq!(windows(&st, "b", 2), [12], "better the one elsewhere than a second one");
         st.cfg.bar.apps_on = AppsOn::Own;
         assert_eq!((shown(&st, 1), shown(&st, 2)), ("pin0 a1 b1".into(), "a1".into()));
+        st.wins[2].pid = 3;
+        assert_eq!(st.end_targets("a", 2, &[11]), (vec![11], vec![]));
+        st.wins[1].pid = 2;
+        assert_eq!(st.end_targets("a", 2, &[11]), (vec![], vec![2]));
+        assert_eq!(st.end_targets("b", 2, &[12]), (vec![], vec![]), "moved to the other screen");
+        assert_eq!(st.end_targets("a", 2, &[]), (vec![], vec![]), "opened after the menu");
         // With a single bar nothing may go missing.
         st.cfg.bar.screens = Screens::Main;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
@@ -671,6 +908,18 @@ mod tests {
         st.badges.insert(11, b.clone());
         assert!(st.badge(&task(&[10, 11])).is_some_and(|x| Rc::ptr_eq(&x, &b)));
         assert!(st.badge(&task(&[10])).is_none() && st.badge(&task(&[])).is_none());
+    }
+    #[test]
+    fn town_answers_belong_to_one_search() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let id = st.town_query;
+        assert!(st.town_reply(id, Some(vec![])));
+        assert_eq!(st.towns, Some(Ok(vec![])));
+        st.clear_towns();
+        assert!(!st.town_reply(id, None));
+        assert_eq!(st.towns, None);
+        assert!(st.town_reply(st.town_query, None));
+        assert_eq!(st.towns, Some(Err(())));
     }
     #[test]
     fn a_holiday_lasts_all_day() {
@@ -687,7 +936,7 @@ mod tests {
     fn the_pill_shows_events_of_your_own() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        let own = |title: &str, start| OwnEvent { title: title.into(), start };
+        let own = |title: &str, start| OwnEvent { title: title.into(), start, timed: true };
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
         assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
@@ -695,7 +944,9 @@ mod tests {
         assert_eq!(st.pill(), Pill::Next(d.at(14 * 60 + 45), "Call".into()));
         // One without a time is kept at midnight, and does not start then.
         st.now = d.at(23 * 60 + 30);
-        st.own = vec![own("Birthday", d.add(1).at(0))];
+        st.own = vec![OwnEvent { title: "Birthday".into(), start: d.add(1).at(0), timed: false }];
         assert_eq!(st.next_event(), None);
+        st.own.push(OwnEvent { title: "Midnight".into(), start: d.add(1).at(0), timed: true });
+        assert_eq!(st.next_event(), Some((d.add(1).at(0), "Midnight")));
     }
 }

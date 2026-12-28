@@ -80,12 +80,16 @@ pub mod g {
     pub const STASH: char = '\u{F0E3}';
     pub const SCREEN: char = '\u{E7F4}';
     pub const PLACE: char = '\u{E707}';
+    pub const SWITCH: char = '\u{E8AB}';
     pub const CAST: char = '\u{EC15}';
     pub const PICKER: char = '\u{EF3C}';
+    pub const SORT: char = '\u{E8CB}';
+    pub const LIST: char = '\u{E90B}';
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
+    pub const BOLT: char = '\u{E945}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
@@ -166,9 +170,12 @@ impl PartialEq for Drawn {
 /// Everything a view declares besides what it paints.
 #[derive(Default, Clone)]
 pub struct Out {
+    /// Changes the rows found in Settings need to hear about.
+    pub topics: u32,
     pub spots: Vec<Spot>,
     /// Where the scrolled part goes and how tall it is.
     pub body: Option<(Rect, f32)>,
+    pub player: Option<Rect>,
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
@@ -190,6 +197,7 @@ impl Out {
         self.thumbs.iter_mut().for_each(|t| turn(&mut t.1));
         self.edits.iter_mut().for_each(|e| turn(&mut e.1));
         self.caret.iter_mut().for_each(turn);
+        self.player.iter_mut().for_each(turn);
         self.body.iter_mut().for_each(|b| turn(&mut b.0));
         self.ring.iter_mut().for_each(|r| turn(&mut r.0));
         self.wave.iter_mut().for_each(|x| turn(&mut x.0));
@@ -261,6 +269,16 @@ impl<'a, 'p> Ui<'a, 'p> {
             s.r = self.p.mirror(s.r);
         }
     }
+    pub fn keycap(&self, r: Rect, key: &str, size: f32) {
+        self.p.fill(r, round::TINY, self.c.track);
+        self.center(key, r, size, 600, self.c.dim);
+    }
+    pub fn shortcut(&self, foot: &mut Rect, key: &str, what: &str) {
+        self.keycap(foot.cut_left(self.p.measure(key, ty::CAPTION, 600) + 12.0), key, ty::CAPTION);
+        foot.cut_left(7.0);
+        let w = self.p.measure(what, ty::CAPTION, 400) + 18.0;
+        self.text(what, foot.cut_left(w), ty::CAPTION, 400, self.c.faint);
+    }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
         self.out.spots.push(Spot {
@@ -282,7 +300,13 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
         self.p.icon(glyph, r, 15.0, self.c.dim);
-        self.spot(r, label, r.h / 2.0, act)
+        self.icon_spot(r, label, r.h / 2.0, act)
+    }
+    /// Icon buttons have no words of their own to show on screen.
+    pub fn icon_spot(&mut self, r: Rect, label: &str, radius: f32, act: Act) -> &mut Spot {
+        let s = self.spot(r, label, radius, act);
+        s.tip = Some(label.into());
+        s
     }
     /// Room for a button, whatever language is on it.
     pub fn button_width(&self, glyph: Option<char>, label: &str) -> f32 {
@@ -308,6 +332,17 @@ impl<'a, 'p> Ui<'a, 'p> {
             None => self.center(label, r.inset(8.0, 0.0), ty::BODY, 600, fg),
         }
         self.spot(r, label, q, act)
+    }
+    /// What a button becomes while its work goes on: as wide as there is room, and it fills up.
+    pub fn progress(&mut self, r: Rect, v: f32, label: &str) {
+        let done = r.w * v;
+        for (x, w, back, ink) in [(done, r.w - done, self.c.track, self.c.text), (0.0, done, self.c.accent, self.c.on_accent)] {
+            self.p.clip(rect(r.x + x, r.y, w, r.h));
+            self.p.fill(r, round::CONTROL, back);
+            self.center(label, r, ty::BODY, 600, ink);
+            self.p.unclip();
+        }
+        self.spot(r, label, round::CONTROL, Act::None).glow = None;
     }
     /// The whole row is interactive. Padding positions only the switch itself.
     pub fn toggle(&mut self, r: Rect, pad: f32, radius: f32, on: bool, label: &str, act: Act) {
@@ -379,7 +414,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let empty = Default::default();
         let t = self.st.drafts.get(&f).unwrap_or(&empty);
         let on = self.st.field == Some(f);
-        let secret = f == Field::WifiPassword;
+        let secret = f.secret();
         let mask = |s: String| if secret { "•".repeat(s.chars().count()) } else { s };
         let shown = mask(if on { t.display_text() } else { t.text.clone() });
         if shown.is_empty() {
@@ -432,12 +467,15 @@ impl<'a, 'p> Ui<'a, 'p> {
             IconRef::Glyph(gl) => self.p.icon(*gl, r, r.h * 0.56, self.c.text),
             IconRef::App(k) | IconRef::File(k) => match self.st.icon(k) {
                 Some(b) => self.p.image_fit(&b, r, 1.0),
-                None => letter(self.p, &self.c, &self.st.app_name(k), r),
+                None => letter(self.p, &self.c, &self.st.app_name(k.strip_prefix(crate::icons::MARK).unwrap_or(k)), r),
             },
         }
     }
     /// Who a notification is from: their picture with the app in the corner, or just the app.
     pub fn sender(&self, n: &smooth_platform::notify::Note, r: Rect) {
+        if n.aumid.is_empty() && n.app == smooth_core::APP && n.face.is_none() {
+            return logo(self, r);
+        }
         let app = if n.aumid.is_empty() { IconRef::Glyph(g::BELL) } else { IconRef::App(self.st.sender(n)) };
         match n.face.as_ref().filter(|_| self.p.sees(r)).and_then(|f| Some((self.st.icon(&format!("{}{}", crate::icons::FACE, f.path))?, f.round))) {
             Some((b, round)) => {
@@ -475,9 +513,10 @@ const SHAPE: &[u8] = include_bytes!("../res/bird.a8");
 const WING: &[u8] = include_bytes!("../res/wing.a8");
 const SIDE: u32 = 128;
 
-/// The mark of the program: the BlackBird logo, in one colour.
-pub fn bird(p: &Painter, col: Color, r: Rect) {
-    mark(p, col, None, r);
+pub fn logo(ui: &Ui, r: Rect) {
+    if let Some(b) = ui.st.logo(ui.st.cfg.look.logo) {
+        ui.p.image_fit(&b, r, 1.0);
+    }
 }
 /// The colours of the lower wing, as the brand has them: those of BlackBirdG next to a warm accent, those of
 /// BlackBird Tech otherwise.

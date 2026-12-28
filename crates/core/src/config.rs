@@ -1,6 +1,7 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::Color;
 use crate::feeds::Town;
+use crate::usage::Service;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,6 +16,7 @@ macro_rules! choice {
     };
 }
 
+choice!(PlaylistOrder { Spotify, Name, Own });
 choice!(Edge { Bottom, Top });
 choice!(
     /// Which screens have a bar. With `Others` the main one keeps the taskbar of Windows, and Windows keeps the keys.
@@ -33,6 +35,27 @@ choice!(
     /// What the disk island tells: the space that is left, or how busy the drive is.
     DiskShows { Free, Activity }
 );
+choice!(
+    /// Which limit of an account stands for all of them.
+    Number { Fullest, Session, Week }
+);
+choice!(
+    /// What the numbers and rings of the AI usage stand for.
+    Count { Left, Used }
+);
+choice!(
+    /// How much of the AI usage the bar shows: only rings, or also words.
+    Detail { Numbers, Rings, Names }
+);
+choice!(
+    /// Where an AI account is shown.
+    Seat { Bar, Panel, Hidden }
+);
+choice!(
+    /// When the five hours of an AI account are started with a short message, see `warmup`.
+    Warm { Off, ByHand, AfterReset, AtTimes }
+);
+choice!(Logo { Clear, Dark, Blue, Aurora, Bird, Light });
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -88,6 +111,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    Ai,
 }
 
 impl Island {
@@ -104,10 +128,14 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Ai,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
+    }
+    pub fn joinable(self) -> bool {
+        self.measured() || matches!(self, Island::Ai | Island::ScreenTime)
     }
     /// Shows figures that have to be measured again and again.
     pub fn measured(self) -> bool {
@@ -125,8 +153,10 @@ pub struct Config {
     pub weather: WeatherCfg,
     pub search: SearchCfg,
     pub alerts: Alerts,
+    pub pc_alerts: PcAlerts,
     pub games: Games,
     pub feeds: Feeds,
+    pub ai: Ai,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -154,6 +184,7 @@ pub struct General {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
+    pub logo: Logo,
     pub theme: Theme,
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
@@ -173,6 +204,8 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// The first member keeps its place and its glass.
+    pub joined: Vec<Vec<Island>>,
     pub screens: Screens,
     /// Only with a bar on more than the main screen.
     pub apps_on: AppsOn,
@@ -203,6 +236,56 @@ pub struct Bar {
 }
 
 impl Bar {
+    pub fn group(&self, i: Island) -> Option<&[Island]> {
+        self.joined.iter().find(|g| g.contains(&i)).map(Vec::as_slice)
+    }
+
+    pub fn parts<'a>(&'a self, i: &'a Island) -> &'a [Island] {
+        self.group(*i).unwrap_or(std::slice::from_ref(i))
+    }
+
+    pub fn glass(&self, i: Island) -> Island {
+        self.parts(&i)[0]
+    }
+
+    pub fn glasses(&self) -> Vec<Island> {
+        self.order.iter().copied().filter(|&i| self.glass(i) == i).collect()
+    }
+
+    /// Join whole groups, keeping the order within each.
+    pub fn join(&mut self, a: Island, b: Island) {
+        if self.glass(a) == self.glass(b) || ![a, b].iter().all(|i| i.joinable() && self.order.contains(i)) {
+            return;
+        }
+        let mut parts = vec![];
+        for i in [a, b] {
+            parts.extend_from_slice(self.parts(&i));
+            self.split(i);
+        }
+        self.joined.push(parts);
+    }
+
+    pub fn take_out(&mut self, i: Island) {
+        self.joined.retain_mut(|g| {
+            g.retain(|&part| part != i);
+            g.len() >= 2
+        });
+    }
+
+    pub fn split(&mut self, i: Island) {
+        self.joined.retain(|g| !g.contains(&i));
+    }
+
+    /// After a drag, splitting the glass should leave its parts where it landed.
+    pub fn order_before(&self, i: Island, next: Option<Island>) -> Vec<Island> {
+        let parts = self.parts(&i);
+        let mut order = self.order.clone();
+        order.retain(|o| !parts.contains(o));
+        let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
+        order.splice(at..at, parts.iter().copied());
+        order
+    }
+
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -225,6 +308,9 @@ impl Bar {
 #[serde(default)]
 pub struct Home {
     pub media: bool,
+    /// The playlists of Spotify, next to what was copied.
+    pub playlists: bool,
+    pub playlist_order: PlaylistOrder,
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
@@ -261,6 +347,28 @@ pub struct Alerts {
     pub muted: Vec<String>,
 }
 
+/// What to tell about the computer itself.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PcAlerts {
+    /// One reports a problem, or is hotter than it should be.
+    pub drives: bool,
+    /// The one Windows is on is almost full.
+    pub space: bool,
+    /// A screen can do a higher refresh rate.
+    pub refresh_rate: bool,
+    /// The memory can run faster.
+    pub memory: bool,
+    pub blue_screens: bool,
+    /// Windows has waited for a restart for over a day.
+    pub restart: bool,
+}
+impl PcAlerts {
+    pub fn any(&self) -> bool {
+        self.drives || self.space || self.refresh_rate || self.memory || self.blue_screens || self.restart
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Games {
@@ -273,6 +381,44 @@ pub struct Games {
 pub struct Feeds {
     pub calendars: Vec<String>,
     pub clipboard: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ai {
+    /// A service removed from BirdBar must not re-enable the others.
+    #[serde(deserialize_with = "disabled_services")]
+    pub off: Vec<Service>,
+    pub number: Number,
+    pub count: Count,
+    pub detail: Detail,
+    pub warn: bool,
+    /// By account. For the others see `usage::seats`.
+    pub accounts: BTreeMap<String, Seat>,
+    /// By account; the others are left alone.
+    pub warm: BTreeMap<String, Warm>,
+    /// Between these minutes of the day a new window may be started by itself. The same twice is all day long.
+    pub warm_from: i64,
+    pub warm_to: i64,
+    /// Minutes of the day.
+    pub warm_times: Vec<i64>,
+    /// Which plan of Antigravity it is. Its tool does not say.
+    pub antigravity_plan: String,
+}
+impl Ai {
+    /// The name of the plan of an account, if anybody knows it.
+    pub fn plan_name<'a>(&'a self, p: &'a crate::usage::Plan) -> &'a str {
+        if p.plan.is_empty() && p.maker == Service::Antigravity.name() {
+            &self.antigravity_plan
+        } else {
+            &p.plan
+        }
+    }
+}
+
+fn disabled_services<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Service>, D::Error> {
+    let ids = Vec::<toml::Value>::deserialize(d)?;
+    Ok(ids.into_iter().filter_map(|id| id.try_into().ok()).collect())
 }
 
 impl Default for General {
@@ -297,6 +443,7 @@ impl Default for General {
 impl Default for Look {
     fn default() -> Self {
         Self {
+            logo: Logo::Clear,
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
@@ -316,6 +463,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Memory, Cpu, Status, Pill, Apps],
+            joined: vec![],
             screens: Screens::All,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -339,7 +487,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, playlists: true, playlist_order: PlaylistOrder::Spotify, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -357,6 +505,11 @@ impl Default for Alerts {
         Self { do_not_disturb: false, in_pill: true, seconds: 6, shots: true, muted: vec![] }
     }
 }
+impl Default for PcAlerts {
+    fn default() -> Self {
+        Self { drives: true, space: true, refresh_rate: true, memory: true, blue_screens: true, restart: false }
+    }
+}
 impl Default for Games {
     fn default() -> Self {
         Self { step_aside: true, exes: vec![] }
@@ -365,6 +518,35 @@ impl Default for Games {
 impl Default for Feeds {
     fn default() -> Self {
         Self { calendars: vec![], clipboard: true }
+    }
+}
+impl Default for Ai {
+    fn default() -> Self {
+        Self {
+            off: vec![],
+            number: Number::Fullest,
+            count: Count::Left,
+            detail: Detail::Numbers,
+            warn: true,
+            accounts: BTreeMap::new(),
+            warm: BTreeMap::new(),
+            warm_from: 8 * 60,
+            warm_to: 24 * 60,
+            warm_times: vec![],
+            antigravity_plan: String::new(),
+        }
+    }
+}
+impl Ai {
+    /// What to show for a limit of which this share, 0–1, is used.
+    pub fn shown(&self, used: f32) -> f32 {
+        match self.count {
+            Count::Left => 1.0 - used,
+            Count::Used => used,
+        }
+    }
+    pub fn warm(&self, account: &str) -> Warm {
+        self.warm.get(account).copied().unwrap_or_default()
     }
 }
 impl Config {
@@ -395,8 +577,10 @@ impl Config {
             weather: section(&t, "weather"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
+            pc_alerts: section(&t, "pc_alerts"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            ai: section(&t, "ai"),
         };
         c.repair();
         c
@@ -417,6 +601,18 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        // Only a group that survives can claim a member.
+        self.bar.joined.retain_mut(|g| {
+            let mut unique = std::collections::HashSet::new();
+            g.retain(|i| i.joinable() && seen.contains(i) && unique.insert(*i));
+            if g.len() < 2 {
+                return false;
+            }
+            for i in g {
+                seen.remove(i);
+            }
+            true
+        });
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -424,6 +620,13 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        let ai = &mut self.ai;
+        (ai.warm_from, ai.warm_to) = (ai.warm_from.clamp(0, 1440), ai.warm_to.clamp(0, 1440));
+        ai.warm_times.retain(|t| (0..1440).contains(t));
+        ai.warm_times.sort_unstable();
+        ai.warm_times.dedup();
+        ai.warm_times.truncate(crate::warmup::TIMES);
+        ai.antigravity_plan = ai.antigravity_plan.trim().chars().take(24).collect();
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -443,6 +646,62 @@ impl Config {
 mod tests {
     use super::*;
     #[test]
+    fn joined_glasses_keep_the_first_place_and_move_together() {
+        use Island::*;
+        let mut b = Bar { order: vec![Memory, Cpu, Status, Pill, Apps, Gpu, Network], ..Bar::default() };
+        b.join(Cpu, Gpu);
+        b.join(Network, Memory);
+        assert_eq!(b.glasses(), [Cpu, Status, Pill, Apps, Network]);
+        b.join(Gpu, Memory);
+        b.join(Cpu, Network);
+        b.join(Cpu, Ai);
+        b.join(Cpu, Pill);
+        assert_eq!(b.joined, [vec![Cpu, Gpu, Network, Memory]]);
+        b.order = b.order_before(Cpu, Some(Apps));
+        assert_eq!(b.glasses(), [Status, Pill, Cpu, Apps]);
+        b.take_out(Cpu);
+        assert_eq!(b.glass(Memory), Gpu);
+        b.split(Network);
+        assert_eq!(b.glasses(), [Status, Pill, Cpu, Gpu, Network, Memory, Apps]);
+    }
+
+    #[test]
+    fn only_enabled_parts_of_real_groups_stay_joined() {
+        use Island::*;
+        let mut c = Config::default();
+        c.bar.order.extend([Gpu, Disk, ScreenTime, Ai, Tray, Wallpaper, ShowDesktop]);
+        c.bar.joined = vec![vec![Cpu, Cpu, Status, Pill, Apps, Tray, Wallpaper, ShowDesktop, Network], vec![Cpu, Gpu, Cpu], vec![Cpu, Memory], vec![Memory, Disk, Ai, ScreenTime]];
+        c.repair();
+        assert_eq!(c.bar.joined, [vec![Cpu, Gpu], vec![Memory, Disk, Ai, ScreenTime]]);
+        c.bar.order.retain(|i| !matches!(i, Cpu | Ai));
+        c.repair();
+        c.bar.order.extend([Cpu, Ai]);
+        c.repair();
+        assert_eq!(c.bar.joined, [vec![Memory, Disk, ScreenTime]]);
+        assert_eq!(c.bar.glass(Ai), Ai);
+        c.bar.take_out(Disk);
+        c.bar.take_out(Memory);
+        assert!(c.bar.joined.is_empty());
+    }
+
+    #[test]
+    fn joining_keeps_the_old_order_readable() {
+        #[derive(Deserialize)]
+        struct OldBar {
+            order: Vec<Island>,
+            magnify: bool,
+        }
+        let mut c = Config::parse("[bar]\nmagnify = false");
+        assert!(c.bar.joined.is_empty());
+        c.bar.join(Island::Memory, Island::Cpu);
+        let saved = toml::to_string_pretty(&c).unwrap();
+        assert_eq!(Config::parse(&saved), c);
+        let old: OldBar = saved.parse::<toml::Table>().unwrap()["bar"].clone().try_into().unwrap();
+        assert_eq!(old.order, c.bar.order);
+        assert!(!old.magnify);
+    }
+
+    #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");
         assert!(!c.bar.middle_click_closes);
@@ -455,12 +714,15 @@ mod tests {
     #[test]
     fn round_trip() {
         let mut c = Config::default();
+        assert_eq!(Config::parse("[look]\ntheme = \"dark\"").look.logo, Logo::Clear);
+        c.look.logo = Logo::Bird;
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
         assert!(!Config::parse("[bar]\nscreens = \"main\"").bar.floating_panels);
         c.bar.floating_panels = true;
         (c.general.seconds, c.look.shadows, c.bar.temperatures) = (true, false, false);
+        (c.pc_alerts.space, c.pc_alerts.restart) = (false, true);
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
@@ -499,6 +761,8 @@ mod tests {
         for must in [Island::Pill, Island::Apps, Island::Status] {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
+        let c = Config::parse("[pc_alerts]\ndrives = 7\nmemory = false\n").pc_alerts;
+        assert_eq!((c.drives, c.memory, c.restart, c.any()), (true, false, false, true));
         assert_eq!(Config::parse("not toml ["), Config::default());
     }
     #[test]
@@ -509,6 +773,52 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn old_ai_settings_keep_the_rest_of_the_file() {
+        let text = r#"
+[general]
+name = "Ola"
+[look]
+glass = "solid"
+[ai]
+off = ["kiro", "t3", "copilot"]
+sources = []
+count = "used"
+warn = false
+[ai.accounts]
+codex = "hidden"
+[ai.warm]
+claude = "after-reset"
+"#;
+        let mut expected = Config::default();
+        expected.general.name = "Ola".into();
+        expected.look.glass = Glass::Solid;
+        expected.ai.count = Count::Used;
+        expected.ai.warn = false;
+        expected.ai.accounts.insert("codex".into(), Seat::Hidden);
+        expected.ai.warm.insert("claude".into(), Warm::AfterReset);
+        assert_eq!(Config::parse(text), expected);
+        let mixed = text.replace("kiro", "codex");
+        expected.ai.off.push(Service::Codex);
+        assert_eq!(Config::parse(&mixed), expected);
+        assert!(!toml::to_string(&expected).unwrap().contains("sources"));
+    }
+    #[test]
+    fn limits_count_down_unless_told_otherwise() {
+        let ai = |s: &str| Config::parse(s).ai;
+        assert_eq!((ai("").shown(0.25), ai("[ai]\ncount = \"used\"\n").shown(0.25)), (0.75, 0.25));
+        let mut c = Config::default();
+        assert!(!c.bar.order.contains(&Island::Ai) && c.ai.warm("claude") == Warm::Off);
+        c.ai.off.push(Service::Codex);
+        c.ai.warm.insert("claude".into(), Warm::AfterReset);
+        c.ai.accounts.insert("antigravity-3p".into(), Seat::Hidden);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        let named = ai("[ai]\nantigravity_plan = \"  Pro \"\n");
+        let of = |maker: &str, plan: &str| named.plan_name(&crate::usage::Plan { maker: maker.into(), plan: plan.into(), ..Default::default() }).to_string();
+        assert_eq!((of("Antigravity", ""), of("Antigravity", "Ultra"), of("Claude", "")), ("Pro".into(), "Ultra".into(), String::new()));
+        let odd = ai("[ai]\nwarm_times = [500, 9000, 60, 500, 1, 2, 3]\nwarm_to = -5\ncount = \"both\"\n[ai.warm]\nclaude = \"always\"\n");
+        assert_eq!((odd.warm_times, odd.warm_to, odd.count, odd.warm.len()), (vec![1, 2, 3, 60], 0, Count::Left, 0));
     }
     #[test]
     fn values_are_clamped() {

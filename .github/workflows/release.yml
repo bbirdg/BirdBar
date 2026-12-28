@@ -31,9 +31,11 @@ jobs:
           grep -qx '### العربية' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p smooth-shell
-      - name: It says what it should
-        run: test "$(target/release/birdbar.exe --version | tr -d '\r')" = "BirdBar ${TAG#v}"
+      - run: cargo build --release --locked -p smooth-shell -p birdbar-sensors
+      - name: They say what they should
+        run: |
+          test "$(target/release/birdbar.exe --version | tr -d '\r')" = "BirdBar ${TAG#v}"
+          test "$(target/release/birdbar-sensors.exe --version | tr -d '\r')" = "birdbar-sensors ${TAG#v}"
       - name: Setup
         shell: pwsh
         run: .\installer\build.ps1 -Exe ..\target\release\birdbar.exe
@@ -41,7 +43,7 @@ jobs:
       - name: Files
         run: |
           mkdir out
-          cp target/release/birdbar.exe target/setup/BirdBar-Setup-*.exe notes.md out/
+          cp target/release/birdbar.exe target/release/birdbar-sensors.exe target/setup/BirdBar-Setup-*.exe notes.md out/
           cp target/setup/BirdBar-Setup-*.exe out/BirdBar-Setup.exe
           cd out && sha256sum -t *.exe | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v4

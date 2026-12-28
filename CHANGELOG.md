@@ -2,6 +2,57 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.4.0
+
+### New
+
+- Join islands: right-click one, and choose which to join it with
+- "AI usage" on the bar: what is left of Claude, ChatGPT Codex and Antigravity, with an alert when it runs low (Settings → AI usage)
+- Warm-up: start the 5 hours of Claude or Antigravity with a click, after each reset, or at set times. Uses a little of your weekly limit, off until you choose it
+- Your Spotify playlists open out of the player: folders, songs and what is next. Works without Premium
+- Covers next to the songs of your playlists, with the newest song first or last
+- Scroll over the player to change its own volume
+- Sort your playlists like Spotify, A to Z, or by dragging them
+- Temperature of the processor without HWiNFO: "Show temperature" in the Processor panel. Installs the PawnIO driver and asks for an administrator once
+- Temperature of each disk in the Disks panel
+- PC alerts: a failing or hot disk, little free space, a screen or memory below its speed, blue screens
+- Search in the settings
+- A new glass logo, with six to choose from (Settings → Appearance)
+
+### Better
+
+- Restart, Shut down and Sign out from the search ask first
+- Starting Focus asks before it replaces your timer
+- "+2" in the calendar shows the whole day
+- Add an event at 0:00 and it is no longer taken for the whole day
+
+### Fixed
+
+- The bar covered the screen while you picked an area with Win+Shift+S
+- Things you dropped on the pill were kept although "Remember what I copy" was off
+- "End task" with one bar for each screen also ended the app on other screens
+- Ctrl+X deleted text that could not be copied
+- In Arabic, the arrow keys went the wrong way in the clipboard pictures
+
+### العربية
+
+- ضم أجزاء الشريط: انقر بزر الفأرة الأيمن على جزء واختر ما تريد ضمه إليه
+- «استخدام الذكاء الاصطناعي» في الشريط: كم بقي لك في Claude وChatGPT Codex وAntigravity، مع تنبيه عندما يقل (الإعدادات ← استخدام الذكاء الاصطناعي)
+- بدء الساعات الخمس في Claude أو Antigravity مسبقًا: بنقرة، أو بعد كل تجديد، أو في أوقات تحددها. يستهلك القليل من حدك الأسبوعي، ولا يعمل إلا إذا اخترته
+- قوائمك في Spotify تُفتح من المشغّل: المجلدات والأغاني وما يليها، من دون Premium
+- صور الأغلفة بجانب الأغاني في قوائمك، والأحدث أولًا أو آخرًا
+- حرّك عجلة الفأرة فوق المشغّل لتغيير صوته
+- رتّب قوائمك مثل Spotify أو أبجديًا أو بسحبها
+- حرارة المعالج من دون HWiNFO: «إظهار الحرارة» في لوحة المعالج. يثبّت برنامج التشغيل PawnIO ويطلب إذن المسؤول مرة واحدة
+- حرارة كل قرص في لوحة الأقراص
+- تنبيهات الجهاز: قرص فيه مشكلة أو ساخن، مساحة قليلة، شاشة أو ذاكرة أبطأ مما تستطيع، شاشات زرقاء
+- بحث في الإعدادات
+- شعار زجاجي جديد، وتختار بين ستة أشكال (الإعدادات ← المظهر)
+- إعادة التشغيل وإيقاف التشغيل وتسجيل الخروج من البحث تسأل أولًا
+- لم يعد الشريط يغطي الشاشة عند تحديد منطقة بـ Win+Shift+S
+- لم يعد يُحفظ ما تفلته على الشريط إذا أوقفت «تذكر ما أنسخه»
+- إصلاحات أخرى كثيرة
+
 ## BirdBar 1.3.0
 
 ### New

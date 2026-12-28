@@ -23,6 +23,15 @@ impl Color {
         let m = |a: f32, b: f32| a + (b - a) * t;
         Color { r: m(self.r, o.r), g: m(self.g, o.g), b: m(self.b, o.b), a: m(self.a, o.a) }
     }
+    /// Cover and wallpaper colours already stand out on dark glass.
+    pub fn for_glass(mut self, dark: bool) -> Color {
+        if !dark {
+            while self.contrast(Color::WHITE) < 4.5 {
+                self = self.mix(Color::BLACK, 0.06);
+            }
+        }
+        self
+    }
     pub fn luminance(self) -> f32 {
         let f = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
         0.2126 * f(self.r) + 0.7152 * f(self.g) + 0.0722 * f(self.b)
@@ -177,10 +186,7 @@ impl Palette {
             // White glass needs more body than black, or a dark wallpaper makes it look dirty.
             let strength = 1.0 - (1.0 - strength) * 0.62;
             let base = Color::from_hsl(h, 0.30, 0.97);
-            let mut accent = accent;
-            while accent.contrast(Color::WHITE) < 4.5 {
-                accent = accent.mix(Color::BLACK, 0.06);
-            }
+            let accent = accent.for_glass(dark);
             Self {
                 dark,
                 text: rgb(0x16161a),

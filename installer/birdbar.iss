@@ -3,6 +3,8 @@
 #ifndef Exe
   #define Exe "..\target\release\birdbar.exe"
 #endif
+; The program that reads the temperature of the processor is built next to it.
+#define Sensors ExtractFilePath(Exe) + "birdbar-sensors.exe"
 #define Version GetVersionNumbersString(Exe)
 #define Short Copy(Version, 1, RPos(".", Version) - 1)
 
@@ -23,7 +25,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 OutputDir=..\target\setup
 OutputBaseFilename=BirdBar-Setup-{#Short}
-SetupIconFile=..\crates\shell\res\birdbar.ico
+SetupIconFile=..\crates\shell\res\logo\clear.ico
 UninstallDisplayIcon={app}\birdbar.exe
 UninstallDisplayName=BirdBar
 WizardStyle=modern dynamic
@@ -48,6 +50,14 @@ en.DropData=Delete your BirdBar settings, notes and clipboard list too?
 ar.DropData=هل تريد أيضًا حذف إعدادات BirdBar وملاحظاتك وقائمة الحافظة؟
 pl.DropData=Usunąć też ustawienia BirdBar, notatki i listę schowka?
 
+en.DropHelper=Remove the processor temperature helper too? Windows asks for an administrator. The PawnIO driver stays, as other programs may use it. Windows lists it under Installed apps.
+ar.DropHelper=هل تريد أيضًا إزالة الأداة المساعدة لحرارة المعالج؟ سيطلب Windows إذن المسؤول. يبقى برنامج التشغيل PawnIO لأن برامج أخرى قد تستخدمه، وتجده في Windows ضمن التطبيقات المثبتة.
+pl.DropHelper=Usunąć też program pomocniczy do temperatury procesora? Windows zapyta o zgodę administratora. Sterownik PawnIO zostaje, bo mogą z niego korzystać inne programy. Windows pokazuje go w Zainstalowanych aplikacjach.
+
+en.HelperFailed=Could not remove the temperature helper. BirdBar is still installed.
+ar.HelperFailed=تعذرت إزالة أداة قياس الحرارة. ما زال BirdBar مثبتًا.
+pl.HelperFailed=Nie udało się usunąć programu do pomiaru temperatury. BirdBar jest nadal zainstalowany.
+
 en.Autostart=Start BirdBar with Windows
 ar.Autostart=تشغيل BirdBar مع Windows
 pl.Autostart=Uruchamiaj BirdBar razem z Windows
@@ -58,7 +68,11 @@ Name: autostart; Description: "{cm:Autostart}"; Check: Fresh
 
 [Files]
 Source: "{#Exe}"; DestDir: "{app}"; DestName: "birdbar.exe"; Flags: ignoreversion
+; Only a file to begin with. As a service it runs from a folder of its own, which it makes when somebody wants it.
+Source: "{#Sensors}"; DestDir: "{app}"; DestName: "birdbar-sensors.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD-PARTY.md"; DestDir: "{app}"; DestName: "THIRD-PARTY.txt"; Flags: ignoreversion
+Source: "..\crates\sensors\res\LGPL-2.1.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crates\shell\res\fonts\OFL-*.txt"; DestDir: "{app}\fonts"; Flags: ignoreversion
 
 [Icons]
@@ -208,8 +222,40 @@ begin
     SuppressibleMsgBox(CustomMessage('Busy'), mbError, MB_OK, IDOK);
 end;
 
+{ The service that reads the temperature of the processor. Only an administrator can take it away, so Windows asks. Without anybody there to
+  answer it stays: nothing starts it any more, and the next BirdBar finds it. }
+procedure RemoveHelper();
+var
+  Exe: String;
+  Code: Integer;
+  Started: Boolean;
+begin
+  Exe := ExpandConstant('{app}\birdbar-sensors.exe');
+  if not RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\BirdBarSensors') then
+    Exit;
+  if IsAdmin() then
+    Started := Exec(Exe, '--remove', '', SW_HIDE, ewWaitUntilTerminated, Code)
+  else
+  begin
+    if UninstallSilent() then
+      Exit;
+    if MsgBox(CustomMessage('DropHelper'), mbConfirmation, MB_YESNO) <> IDYES then
+      Exit;
+    Started := ShellExec('runas', Exe, '--remove', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+  if not Started or (Code <> 0) then
+  begin
+    if UninstallSilent() then
+      Exit;
+    MsgBox(CustomMessage('HelperFailed'), mbError, MB_OK);
+    Abort;
+  end;
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
+  if Step = usUninstall then
+    RemoveHelper();
   if Step <> usPostUninstall then
     Exit;
   { Set by the program when "Start with Windows" is on. }
@@ -219,6 +265,8 @@ begin
   DeleteFile(ExpandConstant('{localappdata}\BirdBar\update.json'));
   DeleteFile(ExpandConstant('{localappdata}\BirdBar\crash.txt'));
   DelTree(ExpandConstant('{localappdata}\BirdBar\update'), True, True, True);
+  DeleteFile(ExpandConstant('{localappdata}\BirdBar\helper\PawnIO_setup.exe'));
+  RemoveDir(ExpandConstant('{localappdata}\BirdBar\helper'));
   DelTree(ExpandConstant('{localappdata}\BirdBar\calendars'), True, True, True);
   if DirExists(ExpandConstant('{localappdata}\BirdBar')) then
     if SuppressibleMsgBox(CustomMessage('DropData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then

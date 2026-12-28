@@ -196,8 +196,10 @@ impl Body {
         self.scroll = to;
         self.paint(cx, w, false)?;
         glide(&self.scroller, 0.0, -(to * cx.scale).round(), spring)?;
-        // Show for a moment where we are.
         self.mark(cx.scale, spring)?;
+        self.flash_thumb(cx)
+    }
+    fn flash_thumb(&self, cx: &Cx) -> Result<()> {
         let a = cx.gfx.compositor.CreateScalarKeyFrameAnimation()?;
         for (t, v) in [(0.1, 1.0), (0.6, 1.0), (1.0, 0.0)] {
             a.InsertKeyFrame(t, v)?;
@@ -326,8 +328,8 @@ impl Page {
                 if swap || self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
                     let was = self.body.take();
                     let mut b = Body::new(cx, &self.root, area, total)?;
+                    let opening = swap || was.as_ref().is_none_or(|old| old.limit() == 0.0);
                     if swap {
-                        b.scroll = 0.0;
                         fade(&b.clip, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
                         if let Some(old) = was {
                             self.retire(cx, old)?;
@@ -337,8 +339,10 @@ impl Page {
                         b.scroll = old.scroll.clamp(0.0, b.limit());
                         glide(&b.scroller, 0.0, -(b.scroll * k).round(), None)?;
                     }
-                    // It must be in its place before it is seen for the first time.
                     b.mark(k, None)?;
+                    if opening && b.limit() > 0.0 {
+                        b.flash_thumb(cx)?;
+                    }
                     self.body = Some(b);
                 }
                 self.body.as_mut().unwrap().paint(cx, w, true)?;
@@ -624,6 +628,11 @@ impl Page {
             Place::Body(i) => self.body.as_ref()?.out.spots.get(i),
         }
     }
+    pub fn viewport(&self) -> Option<(Rect, f32, f32)> {
+        let b = self.body.as_ref()?;
+        Some((b.area, b.scroll, b.limit()))
+    }
+
     /// Where a spot is on the page, scrolling included.
     pub fn place(&self, p: Place) -> Option<Rect> {
         let r = self.spot(p)?.r;
@@ -727,6 +736,13 @@ impl Page {
                 b.show(cx, w, r)
             }
         }
+    }
+
+    /// Fields have a caret instead of a focus frame, but still need to scroll into view.
+    pub fn reveal_field(&mut self, cx: &Cx, w: &What, p: Place) -> Result<()> {
+        let (Place::Body(i), Some(b)) = (p, &mut self.body) else { return Ok(()) };
+        let Some(s) = b.out.spots.get(i) else { return Ok(()) };
+        b.show(cx, w, s.r)
     }
 
     /// Bring what is selected in the scrolled part into view.
@@ -837,7 +853,7 @@ impl Surface {
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
-        } else if sized || other || dirty & views::topics(what) != 0 {
+        } else if sized || other || dirty & (views::topics(cx.st, what) | self.page.out.topics) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;

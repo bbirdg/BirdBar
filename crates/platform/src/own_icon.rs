@@ -1,16 +1,84 @@
-//! Our own icon in the notification area of Windows, for when the main screen keeps its taskbar.
+//! BirdBar's logo in the program, the Start menu and the notification area of Windows.
 //!
-//! It has a thread to itself: Explorer may take its time to answer, and an open menu holds up the thread it belongs to.
+//! The tray icon has a thread to itself: Explorer may take its time to answer, and an open menu holds up the thread it belongs to.
 use crate::util::{hwnd, id};
 use crate::Post;
+use smooth_core::config::Logo;
 use smooth_core::i18n::{rtl, tr};
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicIsize, AtomicU16, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// The numbers in shell/build.rs. Windows keeps them in shortcuts.
+const fn number(logo: Logo) -> u16 {
+    match logo {
+        Logo::Clear => 101,
+        Logo::Dark => 102,
+        Logo::Blue => 103,
+        Logo::Aurora => 104,
+        Logo::Bird => 105,
+        Logo::Light => 106,
+    }
+}
+
+fn resource(kind: PCWSTR, id: u16) -> Option<&'static [u8]> {
+    unsafe {
+        let found = FindResourceW(None, PCWSTR(id as _), kind);
+        if found.is_invalid() {
+            return None;
+        }
+        let size = SizeofResource(None, found) as usize;
+        if size == 0 || size > 1 << 20 {
+            return None;
+        }
+        let bytes = LockResource(LoadResource(None, found).ok()?);
+        // The program file stays loaded for the life of the process.
+        (!bytes.is_null()).then(|| std::slice::from_raw_parts(bytes.cast(), size))
+    }
+}
+
+/// In a group, zero means 256 pixels. Each entry ends in a resource number instead of a file offset.
+fn largest(group: &[u8]) -> Option<(u16, usize)> {
+    let [0, 0, 1, 0, lo, hi, entries @ ..] = group else { return None };
+    let count = u16::from_le_bytes([*lo, *hi]) as usize;
+    let (entries, _) = entries.as_chunks::<14>();
+    let entry = entries.get(..count)?.iter().find(|e| e[..2] == [0, 0])?;
+    let size = u32::from_le_bytes(entry[8..12].try_into().ok()?) as usize;
+    let id = u16::from_le_bytes([entry[12], entry[13]]);
+    (id != 0 && size != 0).then_some((id, size))
+}
+
+pub fn picture(logo: Logo) -> Option<crate::image::Pixels> {
+    let (id, size) = largest(resource(RT_GROUP_ICON, number(logo))?)?;
+    let png = resource(RT_ICON, id)?;
+    if png.len() != size || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    crate::image::decode(png, 160).ok()
+}
+
+static ICON: AtomicU16 = AtomicU16::new(number(Logo::Clear));
+const CHANGED: u32 = WM_APP + 2;
+
+pub fn choose(logo: Logo) {
+    ICON.store(number(logo), Relaxed);
+    let h = WINDOW.load(Relaxed);
+    if h != 0 {
+        unsafe {
+            let _ = PostMessageW(Some(hwnd(h)), CHANGED, WPARAM(0), LPARAM(0));
+        }
+    }
+    crate::util::thread("Start shortcut", || {
+        // Several quick choices must leave the last one in the file.
+        static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = WRITING.lock().unwrap();
+        crate::apps::shortcut_icon(ICON.load(Relaxed));
+    });
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
@@ -38,7 +106,7 @@ pub fn start(post: Post<Choice>) {
         let _ = made.send(());
         let Ok(h) = window else { return };
         dark_menus();
-        add(h);
+        show(h, false);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&m);
@@ -80,7 +148,7 @@ unsafe fn window() -> Result<HWND> {
 fn about(h: HWND) -> NOTIFYICONDATAW {
     NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: 1, ..Default::default() }
 }
-unsafe fn add(h: HWND) {
+unsafe fn show(h: HWND, changed: bool) {
     unsafe {
         let mut n = about(h);
         n.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
@@ -88,10 +156,12 @@ unsafe fn add(h: HWND) {
         for (to, from) in n.szTip.iter_mut().zip(smooth_core::APP.encode_utf16()) {
             *to = from;
         }
-        // The icon of the program is the first one in it.
         if let Ok(hi) = GetModuleHandleW(None) {
             let (w, h) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
-            n.hIcon = LoadImageW(Some(hi.into()), PCWSTR(1 as _), IMAGE_ICON, w, h, LR_SHARED).map(|i| HICON(i.0)).unwrap_or_default();
+            n.hIcon = LoadImageW(Some(hi.into()), PCWSTR(ICON.load(Relaxed) as _), IMAGE_ICON, w, h, LR_SHARED).map(|i| HICON(i.0)).unwrap_or_default();
+        }
+        if changed && Shell_NotifyIconW(NIM_MODIFY, &n).as_bool() {
+            return;
         }
         // A change of scale is told like a new taskbar, but the old icon is still there, and in the old size.
         let _ = Shell_NotifyIconW(NIM_DELETE, &n);
@@ -152,15 +222,37 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     POST.with_borrow(|p| p.iter().for_each(|p| p(c)));
                 }
             }
-            WM_TIMER => add(h),
+            CHANGED => show(h, true),
+            WM_TIMER => show(h, false),
             WM_CLOSE => {
                 let _ = Shell_NotifyIconW(NIM_DELETE, &about(h));
                 let _ = DestroyWindow(h);
             }
             WM_DESTROY => PostQuitMessage(0),
-            _ if m == RegisterWindowMessageW(w!("TaskbarCreated")) => add(h),
+            _ if m == RegisterWindowMessageW(w!("TaskbarCreated")) => show(h, false),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_big_picture_has_its_own_resource_number() {
+        let mut group = vec![0, 0, 1, 0, 2, 0];
+        group.extend([16, 16, 0, 0, 1, 0, 32, 0, 90, 0, 0, 0, 1, 0]);
+        group.extend([0, 0, 0, 0, 1, 0, 32, 0, 4, 3, 2, 0, 6, 5]);
+        assert_eq!(largest(&group), Some((0x506, 0x20304)));
+        for n in 0..group.len() {
+            assert_eq!(largest(&group[..n]), None);
+        }
+        group[4] = 1;
+        assert_eq!(largest(&group), None);
+        group[4] = 2;
+        group[28..32].fill(0);
+        assert_eq!(largest(&group), None);
     }
 }

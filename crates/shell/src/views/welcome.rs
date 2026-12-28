@@ -4,7 +4,6 @@ use crate::ui::*;
 use smooth_core::config::{Edge, Screens, Theme};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
-use std::rc::Rc;
 
 pub const SIZE: (f32, f32) = (520.0, 440.0);
 
@@ -19,7 +18,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
     let next = foot.cut_right(140.0);
     match step {
         0 => {
-            bird(ui.p, c.text, rect(a.x, a.y, 44.0, 44.0));
+            logo(ui, rect(a.x, a.y, 48.0, 48.0));
             // Each in its own words, for whoever cannot read the rest.
             let now = smooth_core::i18n::language_code();
             ui.segments(rect(a.right() - 250.0, a.y + 5.0, 250.0, 34.0), &super::settings::languages(now)[1..].iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect::<Vec<_>>());
@@ -47,7 +46,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
             head(ui, &mut a, tr("How should it look?"), tr("You can change all of this later in settings."));
             ui.text(tr("Theme"), a.cut_top(26.0), ty::SMALL, 600, c.dim);
             let t = st.cfg.look.theme;
-            let set = |t: Theme| Act::Set(Rc::new(move |c| c.look.theme = t));
+            let set = |t: Theme| Act::Set(Change::new(move |c| c.look.theme = t));
             ui.segments(
                 a.cut_top(42.0),
                 &[(tr("Dark").into(), t == Theme::Dark, set(Theme::Dark)), (tr("Light").into(), t == Theme::Light, set(Theme::Light)), (tr("Like Windows").into(), t == Theme::Auto, set(Theme::Auto))],
@@ -55,13 +54,13 @@ pub fn draw(ui: &mut Ui, step: u8) {
             a.cut_top(14.0);
             ui.text(tr("Place on the screen"), a.cut_top(26.0), ty::SMALL, 600, c.dim);
             let e = st.cfg.bar.edge;
-            let set = |e: Edge| Act::Set(Rc::new(move |c| c.bar.edge = e));
+            let set = |e: Edge| Act::Set(Change::new(move |c| c.bar.edge = e));
             ui.segments(a.cut_top(42.0), &[(tr("Bottom").into(), e == Edge::Bottom, set(Edge::Bottom)), (tr("Top").into(), e == Edge::Top, set(Edge::Top))]);
             if st.monitors > 1 {
                 a.cut_top(14.0);
                 ui.text(tr("Screens"), a.cut_top(26.0), ty::SMALL, 600, c.dim);
                 let s = st.cfg.bar.screens;
-                let set = |s: Screens| Act::Set(Rc::new(move |c| c.bar.screens = s));
+                let set = |s: Screens| Act::Set(Change::new(move |c| c.bar.screens = s));
                 let choice = |name: &str, x: Screens| (name.to_string(), s == x, set(x));
                 ui.segments(a.cut_top(42.0), &[choice(tr("Every screen"), Screens::All), choice(tr("Other screens"), Screens::Others), choice(tr("Main screen"), Screens::Main)]);
             }
@@ -73,22 +72,14 @@ pub fn draw(ui: &mut Ui, step: u8) {
             let g = &st.cfg.general;
             type Row<'a> = (&'a str, &'a str, bool, Act);
             let rows: [Row; 3] = [
-                (tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), g.replace_taskbar, Act::Set(Rc::new(|c| c.general.replace_taskbar ^= true))),
-                (tr("Windows key and Alt+Tab"), tr("Open Start and the window switcher from here"), g.win_key && g.alt_tab, {
+                (tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), g.replace_taskbar, Act::Set(Change::new(|c| c.general.replace_taskbar ^= true))),
+                (tr("Windows key and Alt + Tab"), tr("Open Start and the window switcher from here"), g.win_key && g.alt_tab, {
                     let on = !(g.win_key && g.alt_tab);
-                    Act::Set(Rc::new(move |c| (c.general.win_key, c.general.alt_tab) = (on, on)))
+                    Act::Set(Change::new(move |c| (c.general.win_key, c.general.alt_tab) = (on, on)))
                 }),
                 (tr("Start with Windows"), tr("Be there right after signing in"), st.autostart, Act::Autostart(!st.autostart)),
             ];
-            for (t, s, on, act) in rows {
-                let r = a.cut_top(60.0).inset(0.0, 4.0);
-                ui.card(r);
-                let pad = 16.0;
-                let q = r.inset(pad, 0.0);
-                ui.text(t, rect(q.x, q.y + 7.0, q.w - 60.0, 20.0), ty::BODY, 600, c.text);
-                ui.text(s, rect(q.x, q.y + 27.0, q.w - 60.0, 18.0), ty::SMALL, 400, c.dim);
-                ui.toggle(r, pad, round::CARD, on, t, act);
-            }
+            super::settings::switches(ui, a, rows);
             ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(1)));
             ui.button(next, None, tr("Start"), Kind::Primary, Act::Close);
         }
