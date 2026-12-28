@@ -656,8 +656,7 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
             l.toggle(tr("Look for new versions"), tr("Asks GitHub once a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
-            l.note(tr("Made from Smooth 0.6.0 by fursonek and contributors"));
-            l.note(tr("Free software, GPL 3.0. Not affiliated with Microsoft."));
+            l.note(tr("Free software, GPL 3.0. Based on Smooth by fursonek and contributors. Not affiliated with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }

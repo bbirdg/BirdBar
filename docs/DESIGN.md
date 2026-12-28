@@ -1,7 +1,6 @@
 # How BirdBar works
 
-BirdBar is an enhanced version of [Smooth](https://github.com/fursonek/smooth) 0.6.0. This text comes from there and says "Smooth" for both; the crates
-keep their `smooth-` names so that changes from there still fit.
+The crates keep the `smooth-` names of [Smooth](https://github.com/fursonek/smooth), which BirdBar is based on, so that changes from there still fit.
 
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
 
@@ -273,7 +272,7 @@ reaches it), whether the pointer called it back, whether something of it is open
   unseen while the mouse turns the view.
 - The space between an island and the edge belongs to the island. The pointer that called the bar is right there, so it already points at something,
   and the edge is easy to hit.
-- To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
+- To notice windows that come close, BirdBar listens to the end of every move, and to changes of place only from the thread of the window in
   front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
 
 ## Moving windows
@@ -432,16 +431,16 @@ from a real one with nothing used yet (`warmup::opened`).
 
 ## Notification-area icons
 
-Programs send their icons to the window of class `Shell_TrayWnd`. Smooth has one of the same name in front of Explorer's, reads each request, and
-passes it on unchanged, so Explorer stays up to date and takes over without a gap when Smooth ends. The layout of those requests is
+Programs send their icons to the window of class `Shell_TrayWnd`. BirdBar has one of the same name in front of Explorer's, reads each request, and
+passes it on unchanged, so Explorer stays up to date and takes over without a gap when BirdBar ends. The layout of those requests is
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
 The number on the button of a chat program comes another way. `ITaskbarList` asks the first `Shell_TrayWnd` for the window that keeps the list of
 tasks, in the property `TaskbandHWND`, and sends its requests there. Ours names a window of our own, which keeps the small picture of
 `SetOverlayIcon` and passes every request on to Explorer's. A program asks for that window once and holds on to it until it is gone. So one that
-was running before Smooth started may go on talking to Explorer directly, and shows its badge here after its own next start. When
-Smooth ends, programs find Explorer's by themselves, and ours again with the next change of their badge.
+was running before BirdBar started may go on talking to Explorer directly, and shows its badge here after its own next start. When
+BirdBar ends, programs find Explorer's by themselves, and ours again with the next change of their badge.
 
 ## Faces
 
@@ -461,7 +460,7 @@ Windows has a list of apps and a list of uninstallers, and nothing that ties one
 version, the program the entry shows as its icon, and the folder. A folder that holds several entries proves nothing, and two entries that fit equally
 well are none. Then, and for everything without an entry, the menu leads to *Installed apps* in the settings of Windows.
 
-Packages are removed by Windows directly, games by Steam, and the rest by their own uninstaller. Quite a few of those ask nothing, so Smooth does, and
+Packages are removed by Windows directly, games by Steam, and the rest by their own uninstaller. Quite a few of those ask nothing, so BirdBar does, and
 names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
 process means nothing. An app counts as gone when its entry is, and only then do its pins go.
 

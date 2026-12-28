@@ -36,7 +36,7 @@ pub fn take(p: PWSTR) -> String {
     }
 }
 
-/// `%LOCALAPPDATA%\Smooth`, or `BIRDBAR_HOME` for tests and portable use.
+/// `%LOCALAPPDATA%\BirdBar`, or `BIRDBAR_HOME` for tests and portable use.
 pub fn data_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("BIRDBAR_HOME") {
         return p.into();
