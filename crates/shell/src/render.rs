@@ -180,7 +180,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(name != "updated");
             match name {
                 "updating" => st.update.stage = Stage::Fetching(0.46),
-                "stuck" => st.update.stage = Stage::Failed(tr("What arrived is not what was published").into()),
+                "stuck" => st.update.stage = Stage::Failed(tr("The download is not the published file").into()),
                 _ => {}
             }
             What::Update
@@ -368,9 +368,9 @@ fn heat(st: &mut State, name: &str) -> Option<Vec<What>> {
         "offer" => {}
         "fetching" => st.helper.stage = Stage::Fetching(0.46),
         "asking" => st.helper.stage = Stage::Ready,
-        "declined" => st.helper.stage = Stage::Failed(tr("Nothing was changed. Windows needs a yes to its question.").into()),
-        "offline" => st.helper.stage = Stage::Failed(tr("The PawnIO driver could not be fetched. Is there an internet connection?").into()),
-        "failed" => st.helper.stage = Stage::Failed(tr("The PawnIO setup failed. If an older PawnIO is installed, uninstall that first.").into()),
+        "declined" => st.helper.stage = Stage::Failed(tr("Nothing changed. Windows needs your permission.").into()),
+        "offline" => st.helper.stage = Stage::Failed(tr("Could not download PawnIO. Check your internet connection.").into()),
+        "failed" => st.helper.stage = Stage::Failed(tr("The PawnIO setup failed. Uninstall any older PawnIO first.").into()),
         "on" => (p.source, p.sensors.temperature) = (Source::Helper, Some(62.0)),
         "waiting" => p.source = Source::Waiting,
         "outdated" => p.source = Source::Outdated,
@@ -852,10 +852,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     };
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
-    st.top = [("Paint", 0.12, 900), ("Explorer", 0.06, 420), ("Terminal", 0.02, 300), ("Notepad", 0.01, 210), ("Calculator", 0.01, 120), ("Settings", 0.0, 80)]
+    let top: Vec<_> = [("Paint", 0.12, 900), ("Explorer", 0.06, 420), ("Terminal", 0.02, 300), ("Notepad", 0.01, 210), ("Calculator", 0.01, 120), ("Settings", 0.0, 80)]
         .iter()
         .filter_map(|p| Some(os::stats::Process { exe: st.apps.iter().find(|a| a.name == p.0)?.id.clone(), load: p.1, memory: p.2 << 20 }))
         .collect();
+    st.top = [os::stats::Top::Memory, os::stats::Top::Processor, os::stats::Top::Gpu].map(|by| (by, top.clone())).into();
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {
         id,

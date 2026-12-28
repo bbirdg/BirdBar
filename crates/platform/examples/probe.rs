@@ -93,16 +93,14 @@ fn main() {
             }
             "stats" => {
                 let mut s = stats::Sampler::default();
-                let ask = stats::Ask { disks: true, disk_activity: true, disk_heat: true, sensors: true, clock: true, gpu: true, top: None };
+                let ask = stats::Ask { disks: true, disk_activity: true, disk_heat: true, sensors: true, clock: true, gpu: true, top_memory: true, top_processor: true, top_gpu: true };
                 s.sample(ask);
-                s.top(5, stats::Top::Processor);
+                s.tops(5, ask);
                 wait(500);
                 let t = Instant::now();
                 println!("{:?} in {:?}", s.sample(ask), t.elapsed());
                 let t = Instant::now();
-                println!("{:#?} in {:?}", s.top(4, stats::Top::Processor), t.elapsed());
-                let t = Instant::now();
-                println!("{:#?} in {:?}", s.top(4, stats::Top::Gpu), t.elapsed());
+                println!("{:#?} in {:?}", s.tops(4, ask), t.elapsed());
             }
             // No names, no letters of anything but drives, and nothing is judged for good: heat takes two looks, a restart a day.
             "checks" => {

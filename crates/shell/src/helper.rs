@@ -57,7 +57,7 @@ fn fetch(link: &Link) -> Result<Option<PathBuf>, String> {
     }
     // Whoever is asked for an administrator next looks from another folder.
     let folder = std::path::absolute(data_dir().join("helper")).map_err(|e| e.to_string())?;
-    let b = download(driver::URL, driver::SIZE, |v| link.send(Msg::Helper(News::Fetched(v)))).map_err(|_| tr("The PawnIO driver could not be fetched. Is there an internet connection?"))?;
+    let b = download(driver::URL, driver::SIZE, |v| link.send(Msg::Helper(News::Fetched(v)))).map_err(|_| tr("Could not download PawnIO. Check your internet connection."))?;
     save(&folder, "PawnIO_setup.exe", &b, driver::SIZE, driver::SUM).map(Some)
 }
 /// Keep the handle after a timeout. A new attempt must not race the old one, even over the download.
@@ -74,10 +74,10 @@ fn ready() -> Result<(), String> {
 }
 fn run(args: &str, owner: isize) -> Result<&'static str, String> {
     let exe = std::env::current_exe().map(|e| e.with_file_name(EXE)).ok().filter(|e| e.exists());
-    let exe = exe.ok_or(tr("This copy of BirdBar came without the helper. Install BirdBar with its setup."))?;
+    let exe = exe.ok_or(tr("The helper is missing. Install BirdBar with its setup."))?;
     let p = match elevated(&exe.to_string_lossy(), args, owner) {
         Ok(p) => p,
-        Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Err(tr("Nothing was changed. Windows needs a yes to its question.").into()),
+        Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Err(tr("Nothing changed. Windows needs your permission.").into()),
         Err(e) => return Err(e.message()),
     };
     // PawnIO alone may take three minutes.
@@ -95,8 +95,8 @@ fn ended(o: Option<Outcome>) -> Result<&'static str, &'static str> {
         Some(Outcome::Done) => return Ok(tr("It is in the Processor panel now")),
         Some(Outcome::Restart) => return Ok(tr("Restart Windows once, then it appears")),
         Some(Outcome::NotAdministrator) => tr("Windows did not allow it"),
-        Some(Outcome::Mismatch) => tr("What arrived is not what was published"),
-        Some(Outcome::Driver) => tr("The PawnIO setup failed. If an older PawnIO is installed, uninstall that first."),
+        Some(Outcome::Mismatch) => tr("The download is not the published file"),
+        Some(Outcome::Driver) => tr("The PawnIO setup failed. Uninstall any older PawnIO first."),
         Some(Outcome::Blocked) => trouble(Trouble::Blocked),
         Some(Outcome::Service) => trouble(Trouble::Silent),
         Some(Outcome::Folder) => tr("The folder “BirdBar Sensors” in Program Files was changed. Delete it and try again."),
@@ -108,7 +108,7 @@ fn ended(o: Option<Outcome>) -> Result<&'static str, &'static str> {
 pub fn trouble(t: Trouble) -> &'static str {
     match t {
         Trouble::Driver => tr("The PawnIO driver is missing or too old"),
-        Trouble::Blocked => tr("The PawnIO driver is blocked, by memory integrity or an anti-cheat"),
+        Trouble::Blocked => tr("Memory integrity or an anti-cheat blocks PawnIO"),
         Trouble::Processor => tr("BirdBar cannot read the temperature of this processor"),
         Trouble::Virtual => tr("A virtual machine has no temperature sensors"),
         Trouble::Reading => tr("The processor gives no valid temperature"),

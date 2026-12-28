@@ -367,10 +367,11 @@ impl State {
         let t = to_local(utc);
         let day = smooth_core::date::Date::of(t);
         let clock = smooth_core::i18n::whole(self.clock(minutes(t)));
-        if day == smooth_core::date::Date::of(local_now()) {
-            clock
-        } else {
-            format!("{} {clock}", smooth_core::i18n::weekday_short(day.weekday()))
+        match day.days() - smooth_core::date::Date::of(local_now()).days() {
+            0 => clock,
+            // Later than that the name of the day could be this week's.
+            1..=6 => format!("{} {clock}", smooth_core::i18n::weekday_short(day.weekday())),
+            _ => format!("{}, {clock}", smooth_core::i18n::day_month(day)),
         }
     }
     /// Why nothing is sent to an account, in words.

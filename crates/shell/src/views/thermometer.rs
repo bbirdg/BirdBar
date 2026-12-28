@@ -6,26 +6,29 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_core::helper::{driver, Trouble};
 use smooth_core::i18n::tr;
+use smooth_core::rect;
 use smooth_platform::sensors::Source;
 
 const GAP: f32 = 10.0;
+/// The icon of a line and the room next to it.
+const ICON: f32 = 32.0;
+
+type Line = (char, &'static str);
 
 /// What there is to say, and what the button says that does something about it.
-fn words(st: &State) -> (Vec<&'static str>, Option<&'static str>) {
-    let driver = tr("This installs the PawnIO driver, which other monitoring programs use too. Some anti-cheats have blocked it, such as FACEIT with older versions.");
-    let once = tr("Windows asks for an administrator once. You can remove the helper under Settings → Bar.");
+fn words(st: &State) -> (Vec<Line>, Option<&'static str>) {
+    let driver = (g::DOWNLOAD, tr("Installs PawnIO, a driver some anti-cheats block"));
+    let once = (g::SHIELD, tr("Windows asks for an administrator once"));
     match st.stats.processor.source {
-        Source::Program | Source::Helper => (vec![tr("It is in the Processor panel now")], None),
-        Source::Trouble(t @ (Trouble::Processor | Trouble::Virtual | Trouble::Reading)) => (vec![trouble(t)], None),
-        Source::Trouble(t) => (vec![trouble(t), driver, once], Some(tr("Set up again"))),
-        Source::Outdated => (vec![tr("The helper that reads it is from another version of BirdBar."), once], Some(tr("Update the helper"))),
-        Source::NotSetUp | Source::Waiting | Source::Unasked => {
-            (vec![tr("Windows does not tell programs the temperature of the processor. BirdBar can add a small helper that reads it, and does nothing else."), driver, once], Some(tr("Set up")))
-        }
+        Source::Program | Source::Helper => (vec![(g::CHECK, tr("It is in the Processor panel now"))], None),
+        Source::Trouble(t @ (Trouble::Processor | Trouble::Virtual | Trouble::Reading)) => (vec![(g::INFO, trouble(t))], None),
+        Source::Trouble(t) => (vec![(g::INFO, trouble(t)), driver, once], Some(tr("Set up again"))),
+        Source::Outdated => (vec![(g::INFO, tr("The helper is from another version of BirdBar")), once], Some(tr("Update the helper"))),
+        Source::NotSetUp | Source::Waiting | Source::Unasked => (vec![(g::CPU, tr("Adds a small helper that reads the sensor")), driver, once], Some(tr("Set up"))),
     }
 }
-fn height(sh: &Shared, s: &str, size: f32) -> f32 {
-    sh.measure(s, size, 400, Some(W - 2.0 * PAD)).1.ceil()
+fn height(sh: &Shared, s: &str, size: f32, indent: f32) -> f32 {
+    sh.measure(s, size, 400, Some(W - 2.0 * PAD - indent)).1.ceil()
 }
 /// What went wrong the last time.
 fn failure(st: &State) -> Option<&str> {
@@ -36,8 +39,8 @@ fn failure(st: &State) -> Option<&str> {
 }
 
 pub fn size(st: &State, sh: &Shared) -> (f32, f32) {
-    let text: f32 = words(st).0.iter().map(|s| height(sh, s, ty::BODY) + GAP).sum();
-    let bad = failure(st).map_or(0.0, |e| height(sh, e, ty::SMALL) + GAP);
+    let text: f32 = words(st).0.iter().map(|(_, s)| height(sh, s, ty::BODY, ICON) + GAP).sum();
+    let bad = failure(st).map_or(0.0, |e| height(sh, e, ty::SMALL, 0.0) + GAP);
     (W, PAD + HEAD + 12.0 + text + bad + 10.0 + FOOT + PAD - 4.0)
 }
 
@@ -57,13 +60,16 @@ pub fn draw(ui: &mut Ui) {
     }
     a.cut_top(12.0);
     let (text, button) = words(st);
-    for s in text {
-        let r = a.cut_top(height(ui.p.shared(), s, ty::BODY));
+    for (glyph, s) in text {
+        let mut r = a.cut_top(height(ui.p.shared(), s, ty::BODY, ICON));
+        // Next to the first line, if there are more.
+        let icon = r.cut_left(ICON);
+        ui.p.icon(glyph, rect(icon.x, icon.y, 20.0, r.h.min(18.0)), 15.0, c.accent);
         ui.para(s, r, ty::BODY, c.text);
         a.cut_top(GAP);
     }
     if let Some(e) = failure(st) {
-        let r = a.cut_top(height(ui.p.shared(), e, ty::SMALL));
+        let r = a.cut_top(height(ui.p.shared(), e, ty::SMALL, 0.0));
         ui.para(e, r, ty::SMALL, c.bad);
     }
     let mut foot = a.cut_bottom(FOOT);

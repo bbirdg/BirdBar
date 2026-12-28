@@ -106,6 +106,15 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     rect(x, y, w, h)
 }
 
+/// Where along the screen a panel goes that must not cover those in `taken`: as close as possible to where it wants to be.
+/// Without room for it, it lies there all the same.
+pub fn beside(taken: &[Rect], want: Rect, width: f32) -> f32 {
+    const GAP: f32 = 10.0;
+    let free = |x: f32| x >= MARGIN && x + want.w <= width - MARGIN && taken.iter().all(|t| x >= t.right() + GAP - 0.5 || x + want.w <= t.x - GAP + 0.5);
+    let next_to = taken.iter().flat_map(|t| [t.right() + GAP, t.x - GAP - want.w]);
+    std::iter::once(want.x).chain(next_to).filter(|x| free(*x)).min_by(|a, b| (a - want.x).abs().total_cmp(&(b - want.x).abs())).unwrap_or(want.x)
+}
+
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
@@ -235,6 +244,19 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn pinned_panels_stand_next_to_each_other() {
+        let (w, at) = (1920.0, |x: f32, w: f32| rect(x, 200.0, w, 800.0));
+        let home = at(900.0, 456.0);
+        assert_eq!(beside(&[], home, w), 900.0);
+        let quick = beside(&[home], at(700.0, 384.0), w);
+        assert_eq!(quick, 900.0 - 10.0 - 384.0, "on the side it is closer to");
+        let more = beside(&[home, at(quick, 384.0)], at(800.0, 404.0), w);
+        assert_eq!(more, home.right() + 10.0);
+        let all = [home, at(quick, 384.0), at(more, 404.0)];
+        assert_eq!(beside(&all, at(1000.0, 384.0), w), quick - 10.0 - 384.0);
+        assert_eq!(beside(&all, at(1000.0, 700.0), w), 1000.0, "no room anywhere");
     }
     #[test]
     fn start_and_search_share_an_anchor() {

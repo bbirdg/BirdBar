@@ -38,7 +38,7 @@ pub enum Msg {
     Notes(os::notify::Event),
     Tray(os::tray::Event),
     Windows(os::wins::Change),
-    Stats(os::stats::Ask, os::stats::Stats, Option<Vec<os::stats::Process>>),
+    Stats(os::stats::Ask, os::stats::Stats, os::stats::Tops),
     /// What a look at the computer itself has found.
     Checked(Scope, Found),
     Copied(Copied),
@@ -242,14 +242,8 @@ pub fn stats(link: &Link) -> Sender<os::stats::Ask> {
                 ask = next;
             }
             let now = s.sample(ask);
-            let list = match ask.top {
-                Some(by) => Some(s.top(6, by)),
-                None => {
-                    s.clear_top();
-                    None
-                }
-            };
-            link.send(Msg::Stats(ask, now, list));
+            let tops = s.tops(6, ask);
+            link.send(Msg::Stats(ask, now, tops));
         }
     });
     tx

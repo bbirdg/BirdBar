@@ -72,7 +72,7 @@ fn keep(folder: &Path, bytes: &[u8], r: &Release) -> Result<PathBuf, String> {
 /// Nothing reaches the disk that is not exactly what was published.
 pub fn save(folder: &Path, name: &str, bytes: &[u8], size: u64, sum: &str) -> Result<PathBuf, String> {
     if bytes.len() as u64 != size || sha256(bytes) != sum {
-        return Err(tr("What arrived is not what was published").into());
+        return Err(tr("The download is not the published file").into());
     }
     let file = folder.join(name);
     let write = || {

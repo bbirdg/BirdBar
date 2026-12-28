@@ -3,7 +3,7 @@
 use crate::helper;
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
-use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{button_of, in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -206,6 +206,10 @@ pub struct App {
     pub key_used: bool,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
+    /// The window and the pinned panel whose field has the keyboard.
+    pub on_pin: Option<(isize, u8)>,
+    /// The volume of each program is on show.
+    mixing: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
     active: bool,
@@ -341,6 +345,8 @@ impl App {
             focus: None,
             focus_name: String::new(),
             soft: false,
+            on_pin: None,
+            mixing: false,
             before: 0,
             passing: None,
             active: false,
@@ -505,7 +511,7 @@ impl App {
     }
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
-        if self.panel() != Some(&What::Home) {
+        if !self.showing(&What::Home) {
             self.reset_player();
         }
         if self.st.music.watching && !self.playlists_open() {
@@ -515,6 +521,15 @@ impl App {
         if self.st.start_on != start_on {
             self.st.start_on = start_on;
             self.dirty |= topic::APPS;
+        }
+        // Whoever had the keyboard gets it back once nothing here needs it.
+        let menu = self.shown.menu.is_some() || self.tray_menu.is_some();
+        if self.on_pin.is_some() && self.st.field.is_none() && self.focus.is_none() && !self.focus_tray && !menu {
+            self.leave_pin(true);
+        }
+        let ours = self.shown.panel.is_some() || self.on_pin.is_some() || menu;
+        if self.before != 0 && !ours && matches!(self.grab, crate::input::Grab::None) {
+            self.give_back(true);
         }
         if self.dirty != 0 {
             self.aside();
@@ -592,12 +607,14 @@ impl App {
         self.visible && self.screens.iter().any(|s| s.side == Side::Here && s.island(glass).is_some())
     }
 
-    pub fn widgets(&self) -> &[Island] {
-        match self.panel() {
-            Some(What::Widget(i)) => std::slice::from_ref(i),
-            Some(What::Joined(i)) => self.st.cfg.bar.parts(i),
-            _ => &[],
-        }
+    /// The islands whose panels are open.
+    pub fn widgets(&self) -> Vec<Island> {
+        let parts = |w: &What| match w {
+            What::Widget(i) => vec![*i],
+            What::Joined(i) => self.st.cfg.bar.parts(i).to_vec(),
+            _ => vec![],
+        };
+        self.open_panels().flat_map(|p| parts(&p.what)).collect()
     }
 
     /// Start and stop whatever costs something, depending on what is on show.
@@ -621,6 +638,10 @@ impl App {
             self.cancel(Tick::Stats);
         }
         self.ai_demand();
+        let mixing = self.showing(&What::Quick(Quick::Sound)) || self.st.mixer && self.showing(&What::Quick(Quick::Main));
+        if std::mem::replace(&mut self.mixing, mixing) != mixing {
+            let _ = self.to.audio.send(audio::Cmd::Watch(mixing));
+        }
         if self.st.cfg.general.seconds && bar {
             // Just after each full second, so none is left out.
             let past = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64);
@@ -629,7 +650,7 @@ impl App {
             self.cancel(Tick::Clock);
         }
         // The second hand: a running timer, or a song that is being looked at.
-        let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
+        let home = self.showing(&What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
@@ -690,7 +711,7 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | if self.showing(&What::Home) { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
                 let cfg = &self.st.cfg.bar;
@@ -704,12 +725,10 @@ impl App {
                     sensors: open(Island::Cpu) || self.about_heat() || on_bar(Island::Cpu) && cfg.temperatures,
                     clock: open(Island::Cpu),
                     gpu: open(Island::Gpu) || on_bar(Island::Gpu),
-                    top: match self.panel() {
-                        Some(What::Widget(Island::Memory)) => Some(os::stats::Top::Memory),
-                        Some(What::Widget(Island::Cpu)) => Some(os::stats::Top::Processor),
-                        Some(What::Widget(Island::Gpu)) => Some(os::stats::Top::Gpu),
-                        _ => None,
-                    },
+                    // Only the full panels have these lists.
+                    top_memory: self.showing(&What::Widget(Island::Memory)),
+                    top_processor: self.showing(&What::Widget(Island::Cpu)),
+                    top_gpu: self.showing(&What::Widget(Island::Gpu)),
                 };
                 let _ = self.to.stats.send(ask);
             }
@@ -778,10 +797,12 @@ impl App {
                 }
             }
             Tick::Rescan => {
-                let cmd = match self.panel() {
-                    Some(What::Quick(Quick::Wifi)) => net::Cmd::Scan,
-                    Some(What::Quick(Quick::Bluetooth)) => net::Cmd::Devices,
-                    _ => return,
+                let cmd = if self.showing(&What::Quick(Quick::Wifi)) {
+                    net::Cmd::Scan
+                } else if self.showing(&What::Quick(Quick::Bluetooth)) {
+                    net::Cmd::Devices
+                } else {
+                    return;
                 };
                 let _ = self.to.net.send(cmd);
                 self.after(Tick::Rescan, 10_000);
@@ -836,7 +857,7 @@ impl App {
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
-                if self.shown.panel.is_none() {
+                if self.open_panels().next().is_none() {
                     self.thin_out();
                     self.gfx.trim();
                     util::give_back();
@@ -924,6 +945,9 @@ impl App {
                     if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
                         // What is typed now goes elsewhere.
                         self.set_field(None);
+                    }
+                    if self.on_pin.is_some_and(|p| p.0 == h) {
+                        self.leave_pin(false);
                     }
                 }
             }
@@ -1243,9 +1267,7 @@ impl App {
                     self.dirty |= topic::VIEW;
                 }
                 st.stats = s;
-                if let Some(t) = top {
-                    st.top = t;
-                }
+                st.top = top;
                 self.dirty |= topic::STATS;
             }
             Msg::Checked(scope, found) => self.checked(scope, &found),
@@ -1508,6 +1530,9 @@ impl App {
         self.after(Tick::Display, 2000);
     }
     pub fn start_over(&mut self) {
+        // What is held or typed belongs to a window that is about to go.
+        self.let_go();
+        self.leave_pin(false);
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
         self.grab = crate::input::Grab::None;
         self.gfx.recover();
@@ -1520,6 +1545,14 @@ impl App {
                 self.reserve();
             }
             self.failed = 0;
+            // Pinned panels follow when their screen is gone.
+            let ids: Vec<_> = self.screens.iter().map(|s| s.m.id).collect();
+            if let Some(first) = ids.first() {
+                self.st.pinned.iter_mut().filter(|p| !ids.contains(&p.monitor)).for_each(|p| p.monitor = *first);
+            }
+            for w in self.st.pinned.iter().map(|p| p.what.clone()).collect::<Vec<_>>() {
+                self.resume(&w);
+            }
         } else {
             self.after(Tick::Display, 2000);
             self.failed += 1;
@@ -1778,10 +1811,16 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        let mut free = vec![];
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
-            self.screens[n].keep_off(&self.st, full);
+            if self.screens[n].keep_off(&self.st, full) {
+                self.dirty |= topic::VIEW;
+                if !full {
+                    free.push(id);
+                }
+            }
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
@@ -1795,13 +1834,14 @@ impl App {
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
+            let pinned = !full && self.st.pinned.iter().any(|p| p.monitor == id);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || pinned || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(full),
             });
             if s.side != side {
@@ -1812,6 +1852,10 @@ impl App {
             if pointed {
                 self.after(Tick::Look, 400);
             }
+        }
+        // What pinned panels show has not been looked at in the meantime.
+        for w in self.st.pinned.iter().filter(|p| free.contains(&p.monitor)).map(|p| p.what.clone()).collect::<Vec<_>>() {
+            self.resume(&w);
         }
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
@@ -1877,6 +1921,14 @@ impl App {
     pub fn panel(&self) -> Option<&What> {
         self.shown.panel.as_ref().map(|p| &p.what)
     }
+    /// The open one, and those that are pinned, unless something full screen covers them.
+    pub fn open_panels(&self) -> impl Iterator<Item = &Panel> {
+        let seen = |p: &&Panel| self.screen(p.monitor).is_some_and(|s| !s.is_kept_off());
+        self.shown.panel.iter().chain(self.st.pinned.iter().filter(seen))
+    }
+    pub fn showing(&self, w: &What) -> bool {
+        self.open_panels().any(|p| p.what == *w)
+    }
     /// The screen to open something on when nobody said which.
     pub fn here(&self) -> isize {
         let (x, y) = util::cursor();
@@ -1904,13 +1956,24 @@ impl App {
             Some(p) => p.monitor,
             None => self.here(),
         });
-        let island = match &what {
-            What::Widget(i) | What::Joined(i) => self.st.cfg.bar.glass(*i),
-            What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
-            What::Windows(_) => Island::Apps,
-            _ => Island::Pill,
-        };
+        if let Some(k) = self.st.pin(&what) {
+            // It shows this page now, and follows to another screen.
+            let before = self.before;
+            self.close(false);
+            let mut p = self.st.pinned.remove(k);
+            if p.what != what {
+                // The field that was typed in is on the other page.
+                self.leave_pin(false);
+            }
+            self.before = before;
+            let at = if p.monitor == monitor { k } else { self.st.pinned.len() };
+            (p.what, p.monitor) = (what.clone(), monitor);
+            self.st.pinned.insert(at, p);
+            self.prepare(&what);
+            self.dirty |= topic::VIEW;
+            return;
+        }
+        let island = button_of(&self.st, &what);
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
@@ -1928,6 +1991,7 @@ impl App {
         }
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.on_pin = None;
         self.make_way();
         self.passing = None;
         self.shown.tip = None;
@@ -1961,6 +2025,9 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
+        if self.st.pin(&what).is_some() {
+            return;
+        }
         if let What::Joined(i) = what {
             self.prepare_group(i);
         }
@@ -1979,11 +2046,23 @@ impl App {
             self.screen_time();
         }
     }
+    /// A pinned panel can be seen again: go on measuring and looking, and leave what was chosen in it as it is.
+    fn resume(&mut self, w: &What) {
+        match w {
+            What::Home => self.look_for_playlists(),
+            What::Quick(_) => {
+                self.refresh_power();
+                let _ = self.to.net.send(net::Cmd::Refresh);
+                self.after(Tick::Rescan, 0);
+            }
+            What::Joined(i) => self.prepare_group(*i),
+            What::Widget(Island::ScreenTime) => self.screen_time(),
+            What::Widget(i) if i.measured() => self.later(Tick::Stats, 0),
+            _ => {}
+        }
+    }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
-        self.st.mixer = false;
-        let watch = matches!(w, What::Quick(Quick::Sound));
-        let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
@@ -2006,6 +2085,7 @@ impl App {
                 }
             }
             What::Quick(q) => {
+                self.st.mixer = false;
                 let _ = self.to.power.send(power::Pick::Refresh);
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
@@ -2027,7 +2107,12 @@ impl App {
                 self.screen_time();
             }
             What::Widget(i) if i.measured() => {
-                self.st.top.clear();
+                match i {
+                    Island::Memory => drop(self.st.top.remove(&os::stats::Top::Memory)),
+                    Island::Cpu => drop(self.st.top.remove(&os::stats::Top::Processor)),
+                    Island::Gpu => drop(self.st.top.remove(&os::stats::Top::Gpu)),
+                    _ => {}
+                }
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
@@ -2042,12 +2127,18 @@ impl App {
             _ => {}
         }
     }
-    /// Close what is open. `back`: return the keyboard to whoever had it.
+    /// Close what is open. `back`: return the keyboard to whoever had it. Pinned panels stay.
     pub fn close(&mut self, back: bool) {
         self.clear_tray_menu();
         self.close_menu();
         self.shown.tip = None;
-        let Some(p) = self.shown.panel.take() else { return };
+        let Some(p) = self.shown.panel.take() else { return self.leave_pin(back) };
+        if std::mem::take(&mut self.soft) {
+            // It never had the keyboard, and somebody may be typing in a pinned panel.
+            self.dirty |= topic::VIEW;
+            self.later(Tick::Trim, 5000);
+            return self.make_way();
+        }
         if p.what == What::Switcher {
             self.clear_switch();
         }
@@ -2057,16 +2148,54 @@ impl App {
         }
         self.commit_field();
         self.set_field(None);
-        self.forget_password();
+        if !self.st.pinned.iter().any(|p| p.what == What::Quick(Quick::Wifi)) {
+            self.forget_password();
+        }
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }
-        let _ = self.to.audio.send(audio::Cmd::Watch(false));
         self.focus = None;
-        self.soft = false;
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
+        self.give_back(back);
+        self.make_way();
+    }
+    /// Pin what is open, or close what was pinned.
+    pub fn pin_panel(&mut self, slot: Slot) {
+        if let Slot::Pin(no) = slot {
+            if let Some(k) = self.st.pinned.iter().position(|p| self.st.pin_no(&p.what) == Some(no)) {
+                self.unpin(k);
+            }
+        } else if let Some(p) = self.shown.panel.take_if(|p| self.st.pin_no(&p.what).is_some()) {
+            self.commit_field();
+            self.set_field(None);
+            self.focus = None;
+            self.soft = false;
+            self.cancel(Tick::Unhover);
+            self.st.pinned.push(p);
+            self.dirty |= topic::VIEW;
+            self.give_back(true);
+            self.make_way();
+        }
+    }
+    pub fn unpin(&mut self, k: usize) {
+        self.leave_pin(true);
+        self.st.pinned.remove(k);
+        self.shown.tip = None;
+        self.dirty |= topic::VIEW;
+        self.later(Tick::Trim, 5000);
+    }
+    /// A field in a pinned panel had the keyboard. Nothing else in one takes it.
+    pub fn leave_pin(&mut self, back: bool) {
+        if self.on_pin.take().is_some() {
+            self.commit_field();
+            self.set_field(None);
+            self.focus = None;
+            self.give_back(back);
+        }
+    }
+    fn give_back(&mut self, back: bool) {
         let mine = wins::foreground();
         if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
             // The window that was in front may be the one that was just closed.
@@ -2076,7 +2205,6 @@ impl App {
             }
         }
         self.before = 0;
-        self.make_way();
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
@@ -2511,6 +2639,9 @@ impl App {
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
+            if now.weather.town.is_none() {
+                self.st.pinned.retain(|p| p.what != What::Weather);
+            }
             self.st.clear_towns();
             self.later(Tick::Weather, 0);
         }
@@ -2545,6 +2676,14 @@ impl App {
         let other_figures = was.bar.order != now.bar.order || was.bar.disk != now.bar.disk || was.bar.temperatures != now.bar.temperatures;
         if other_figures || was.bar.joined != now.bar.joined {
             self.st.hidden_widths.clear();
+            // Panels of islands that were joined have become one.
+            let mut kept: Vec<Panel> = vec![];
+            for p in std::mem::take(&mut self.st.pinned) {
+                if kept.iter().all(|k| self.st.pin_no(&k.what) != self.st.pin_no(&p.what)) {
+                    kept.push(p);
+                }
+            }
+            self.st.pinned = kept;
         }
         if other_figures && now.bar.order.iter().any(|i| i.measured()) {
             self.later(Tick::Stats, 0);

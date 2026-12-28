@@ -50,9 +50,9 @@ en.DropData=Delete your BirdBar settings, notes and clipboard list too?
 ar.DropData=هل تريد أيضًا حذف إعدادات BirdBar وملاحظاتك وقائمة الحافظة؟
 pl.DropData=Usunąć też ustawienia BirdBar, notatki i listę schowka?
 
-en.DropHelper=Remove the processor temperature helper too? Windows asks for an administrator. The PawnIO driver stays, as other programs may use it. Windows lists it under Installed apps.
-ar.DropHelper=هل تريد أيضًا إزالة الأداة المساعدة لحرارة المعالج؟ سيطلب Windows إذن المسؤول. يبقى برنامج التشغيل PawnIO لأن برامج أخرى قد تستخدمه، وتجده في Windows ضمن التطبيقات المثبتة.
-pl.DropHelper=Usunąć też program pomocniczy do temperatury procesora? Windows zapyta o zgodę administratora. Sterownik PawnIO zostaje, bo mogą z niego korzystać inne programy. Windows pokazuje go w Zainstalowanych aplikacjach.
+en.DropHelper=Remove the processor temperature helper too? The PawnIO driver stays; uninstall it in Windows under Installed apps.
+ar.DropHelper=هل تريد أيضًا إزالة الأداة المساعدة لحرارة المعالج؟ يبقى برنامج التشغيل PawnIO، واحذفه في Windows من التطبيقات المثبتة.
+pl.DropHelper=Usunąć też program pomocniczy do temperatury procesora? Sterownik PawnIO zostaje; odinstalujesz go w Windows, w Zainstalowanych aplikacjach.
 
 en.HelperFailed=Could not remove the temperature helper. BirdBar is still installed.
 ar.HelperFailed=تعذرت إزالة أداة قياس الحرارة. ما زال BirdBar مثبتًا.

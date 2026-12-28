@@ -1,7 +1,7 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
-use crate::overlay::{Cargo, Panel, Side, Slot};
+use crate::overlay::{in_the_middle, Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
@@ -427,6 +427,24 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
+        if let Slot::Pin(no) = slot {
+            let spot = place.and_then(|p| self.screens[n].spot(slot, p));
+            let typing = button == Button::Left && spot.is_some_and(|(s, _)| matches!(s.act, Act::Field(_)));
+            if typing {
+                self.type_in(h, no);
+            } else {
+                self.leave_pin(true);
+                // For a panel that is open for a moment this is a click elsewhere.
+                if self.panel().is_some_and(|p| !in_the_middle(p)) {
+                    self.close(true);
+                }
+            }
+        } else if slot != Slot::Menu {
+            // The keyboard stays here, so the same window is waiting for it.
+            let before = self.before;
+            self.leave_pin(false);
+            self.before = before;
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
@@ -650,7 +668,7 @@ impl App {
     pub fn drag_playlist(&mut self, scroll: bool) {
         use crate::views::playlists::{rows, ROW};
         let Grab::Playlist(slot, grip) = self.grab else { return };
-        let Some((n, _)) = self.front().filter(|_| self.playlists_open()) else { return };
+        let Some((n, _)) = self.home_at().filter(|_| self.playlists_open()) else { return };
         let screen = &self.screens[n];
         let Some(s) = screen.surface(slot) else { return };
         let Some((area, mut offset, limit)) = s.page.viewport() else { return };
@@ -919,7 +937,7 @@ impl App {
             return;
         }
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() {
+        if self.front().is_none() {
             return;
         }
         if self.shown.menu.is_some() {
@@ -963,7 +981,7 @@ impl App {
             _ if self.clips_key(k, ctrl) => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN
-                if self.panel() == Some(&What::Home)
+                if self.showing(&What::Home)
                     && self.focus.is_some_and(|(h, slot, p)| {
                         self.index(h).and_then(|n| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Media(smooth_platform::media::Cmd::Toggle)))
                     }) =>
@@ -1021,10 +1039,13 @@ impl App {
     pub fn keyboard(&self) -> At {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
-        At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
+        At { monitor, slot: self.on_pin.map_or(Slot::Pop, |p| Slot::Pin(p.1)), from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
+        if let Some((h, no)) = self.on_pin.filter(|_| self.shown.menu.is_none()) {
+            return Some((self.index(h)?, Slot::Pin(no)));
+        }
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         if self.shown.menu.is_some() {
@@ -1082,6 +1103,9 @@ impl App {
         if let Some(Act::Field(f)) = act {
             // A field shows its own caret.
             self.show_focus(None);
+            if let Slot::Pin(no) = slot {
+                self.type_in(self.screens[n].input, no);
+            }
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.reveal_field(cx, &s.what, p));
             self.set_field(Some(f));
             return;
@@ -1141,7 +1165,7 @@ impl App {
         if self.hover.is_some_and(|h| swapped.contains(&(h.0, h.1))) {
             self.hover = None;
         }
-        if std::mem::take(&mut self.focus_tray) && self.panel() == Some(&What::Quick(Quick::Main)) && self.shown.menu.is_none() {
+        if std::mem::take(&mut self.focus_tray) && self.showing(&What::Quick(Quick::Main)) && self.shown.menu.is_none() {
             if let Some((n, slot)) = self.front() {
                 let p = self.screens[n].surface(slot).and_then(|s| first_tray(s.page.order().into_iter().filter_map(|p| Some((p, &s.page.spot(p)?.act)))));
                 if let Some(p) = p {
@@ -1182,6 +1206,10 @@ impl App {
         use keys::Key;
         let toggle = |a: &mut App, w: What, any: bool| {
             let here = a.here();
+            // Another page of it is only a step away.
+            if let Some(k) = a.st.pin(&w).filter(|k| a.st.pinned[*k].monitor == here && a.st.pinned[*k].what == w) {
+                return a.unpin(k);
+            }
             let open = a.shown.panel.as_ref().filter(|_| !a.soft).map(|p| (&p.what, p.monitor));
             match answer(open, &w, here, any) {
                 Answer::Close => a.close(true),
@@ -1202,7 +1230,7 @@ impl App {
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Notifications => {
-                let home = self.shown.panel.as_ref().filter(|p| p.what == What::Home).and_then(|p| self.screen(p.monitor));
+                let home = self.open_panels().find(|p| p.what == What::Home).and_then(|p| self.screen(p.monitor));
                 let covered = home.is_some_and(|s| crate::views::home::tab(&self.st, s.ctx) != Some(Tab::Notes));
                 self.st.show_tab(Tab::Notes);
                 if covered {
@@ -1216,6 +1244,11 @@ impl App {
             Key::Released => self.later(Tick::Keyboard, 120),
             Key::Tray => {
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
+                if let (Some(k), Some(no)) = (self.st.pin(&What::Quick(Quick::Main)), self.st.pin_no(&What::Quick(Quick::Main))) {
+                    if let Some(h) = self.screen(self.st.pinned[k].monitor).map(|s| s.input) {
+                        self.type_in(h, no);
+                    }
+                }
                 // The icons only have places once Quick settings has been painted.
                 self.focus_tray = true;
             }
@@ -1375,6 +1408,16 @@ impl App {
         }
     }
 
+    /// A field in a pinned panel takes the keyboard. Whoever had it gets it back afterwards.
+    pub fn type_in(&mut self, h: isize, no: u8) {
+        let before = self.before;
+        if self.panel().is_some_and(|p| !in_the_middle(p)) {
+            self.close(false);
+        }
+        self.before = before;
+        self.keep_open(h);
+        self.on_pin = Some((h, no));
+    }
     /// Put a panel that opened by itself under the user's control.
     fn keep_open(&mut self, h: isize) {
         self.soft = false;

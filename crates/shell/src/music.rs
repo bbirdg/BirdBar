@@ -1,5 +1,6 @@
 //! What the app does with the playlists of Spotify.
 use crate::app::{App, Tick};
+use crate::overlay::Slot;
 use crate::state::*;
 use crate::views::{playlists, topic};
 use smooth_core::i18n::tr;
@@ -100,7 +101,7 @@ impl App {
         if !self.playlists_open() || self.st.music.songs.is_none() {
             return;
         }
-        let Some((n, slot)) = self.front() else { return };
+        let Some((n, slot)) = self.home_at() else { return };
         let Some((area, scroll, _)) = self.screens[n].surface(slot).and_then(|s| s.page.viewport()) else { return };
         let m = &mut self.st.music;
         let Some(songs) = &m.songs else { return };
@@ -115,7 +116,13 @@ impl App {
     }
 
     pub fn playlists_open(&self) -> bool {
-        self.panel() == Some(&What::Home) && playlists::open(&self.st)
+        self.showing(&What::Home) && playlists::open(&self.st)
+    }
+    /// The screen and the surface Home is on.
+    pub fn home_at(&self) -> Option<(usize, Slot)> {
+        let Some(k) = self.st.pin(&What::Home) else { return self.front() };
+        let n = self.screens.iter().position(|s| s.m.id == self.st.pinned[k].monitor)?;
+        Some((n, Slot::Pin(self.st.pin_no(&What::Home)?)))
     }
     /// Spotify is asked only while its playlists are on show.
     pub fn look_for_playlists(&mut self) {
@@ -181,7 +188,7 @@ impl App {
         }
         match e {
             Event::Volume(_, actual) => {
-                if self.panel() != Some(&What::Home) {
+                if !self.showing(&What::Home) {
                     return;
                 }
                 let v = &mut self.st.music.volume;

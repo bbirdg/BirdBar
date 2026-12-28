@@ -216,7 +216,12 @@ pub fn activate(h: isize) {
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     // Bring its open dialog, if there is one.
-    crate::util::foreground(unsafe { GetLastActivePopup(hwnd(h)) });
+    let (w, dialog) = unsafe { (hwnd(h), GetLastActivePopup(hwnd(h))) };
+    crate::util::foreground(dialog);
+    // The frame around an app from the Store names a part of itself that cannot come forward.
+    if dialog != w && unsafe { GetForegroundWindow() } != dialog {
+        crate::util::foreground(w);
+    }
 }
 
 /// Let whoever wants to come to the front, as far as this is ours to give.

@@ -55,12 +55,14 @@ pub struct Process {
     pub memory: u64,
 }
 /// What a list of programs is sorted by.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Top {
     Memory,
     Processor,
     Gpu,
 }
+/// The hungriest programs, for each way to sort them that is on show.
+pub type Tops = HashMap<Top, Vec<Process>>;
 /// What is on show besides the loads that cost nothing to read.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ask {
@@ -73,7 +75,9 @@ pub struct Ask {
     /// Its name and how fast it runs.
     pub clock: bool,
     pub gpu: bool,
-    pub top: Option<Top>,
+    pub top_memory: bool,
+    pub top_processor: bool,
+    pub top_gpu: bool,
 }
 
 #[derive(Default)]
@@ -205,18 +209,35 @@ impl Sampler {
     }
 
     /// Drop cached per-process timings so reopening the widget starts fresh.
-    pub fn clear_top(&mut self) {
+    fn clear_top(&mut self) {
         self.per_process.clear();
         self.process_total = 0;
         self.top_at = None;
     }
 
-    /// The hungriest programs, processes of one program added together.
-    pub fn top(&mut self, n: usize, by: Top) -> Vec<Process> {
-        if by == Top::Gpu {
-            self.clear_top();
-            return self.gpu.as_ref().map_or(vec![], |g| g.top(n));
+    /// The hungriest programs, processes of one program added together. One look serves every list.
+    pub fn tops(&mut self, n: usize, ask: Ask) -> Tops {
+        let mut out = Tops::new();
+        if ask.top_gpu {
+            out.insert(Top::Gpu, self.gpu.as_ref().map_or(vec![], |g| g.top(n)));
         }
+        if !ask.top_memory && !ask.top_processor {
+            self.clear_top();
+            return out;
+        }
+        let mut all = self.processes();
+        if ask.top_memory {
+            all.sort_by_key(|p| std::cmp::Reverse(p.memory));
+            out.insert(Top::Memory, all.iter().take(n).cloned().collect());
+        }
+        if ask.top_processor {
+            all.sort_by(|a, b| b.load.total_cmp(&a.load).then(b.memory.cmp(&a.memory)));
+            all.truncate(n);
+            out.insert(Top::Processor, all);
+        }
+        out
+    }
+    fn processes(&mut self) -> Vec<Process> {
         let now = Instant::now();
         // When the widget was closed (e.g. with no stats island on the bar), old deltas are stale.
         if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
@@ -257,14 +278,7 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (load, memory))| Process { exe, load, memory }).collect();
-        if by == Top::Memory {
-            out.sort_by_key(|p| std::cmp::Reverse(p.memory));
-        } else {
-            out.sort_by(|a, b| b.load.total_cmp(&a.load).then(b.memory.cmp(&a.memory)));
-        }
-        out.truncate(n);
-        out
+        by_exe.into_iter().map(|(exe, (load, memory))| Process { exe, load, memory }).collect()
     }
 }
 

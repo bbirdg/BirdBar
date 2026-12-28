@@ -204,6 +204,8 @@ pub enum Act {
     /// Look into a playlist, a folder of them, or at what plays next.
     Browse(Place),
     MovePlaylist(String, usize),
+    /// Pin this panel, or close it if it is pinned.
+    PinPanel,
     /// The playlist that is looked at, from its newest song or its oldest.
     OrderSongs(bool),
     PlayMusic(String),
@@ -471,6 +473,8 @@ pub struct State {
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
     pub music: Music,
+    /// The panels that stay until they are unpinned, at most one of each kind.
+    pub pinned: Vec<crate::overlay::Panel>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -490,7 +494,7 @@ pub struct State {
     pub cpu: VecDeque<f32>,
     pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
-    pub top: Vec<os::stats::Process>,
+    pub top: os::stats::Tops,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -584,6 +588,7 @@ impl State {
             track: None,
             players: vec![],
             music: Music::default(),
+            pinned: vec![],
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -601,7 +606,7 @@ impl State {
             cpu: Default::default(),
             gpu: Default::default(),
             traffic: Default::default(),
-            top: vec![],
+            top: Default::default(),
             notes: vec![],
             notes_denied: false,
             pc: Default::default(),
@@ -725,6 +730,23 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// A number for each kind of panel that can be pinned. The pages of one panel share it.
+    pub fn pin_no(&self, w: &What) -> Option<u8> {
+        Some(match w {
+            What::Home => 0,
+            What::Quick(_) => 1,
+            What::Weather => 2,
+            What::Widget(i) | What::Joined(i) if *i != Island::Apps => {
+                let glass = self.cfg.bar.glass(*i);
+                3 + Island::ALL.iter().position(|x| *x == glass)? as u8
+            }
+            _ => return None,
+        })
+    }
+    pub fn pin(&self, w: &What) -> Option<usize> {
+        let no = self.pin_no(w)?;
+        self.pinned.iter().position(|p| self.pin_no(&p.what) == Some(no))
+    }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
         let b = &self.cfg.bar;
@@ -841,6 +863,19 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_pin_holds_for_the_pages_of_a_panel() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let (cpu, gpu) = (Island::Cpu, Island::Gpu);
+        assert_eq!(st.pin_no(&What::Quick(Quick::Main)), st.pin_no(&What::Quick(Quick::Wifi)));
+        assert_ne!(st.pin_no(&What::Widget(cpu)), st.pin_no(&What::Widget(gpu)));
+        assert_eq!([What::Start, What::Clips, What::Switcher, What::Settings(Page::Bar), What::Widget(Island::Apps)].map(|w| st.pin_no(&w)), [None; 5]);
+        st.pinned = [What::Quick(Quick::Wifi), What::Widget(gpu)].map(|what| crate::overlay::Panel { what, monitor: 1, from: Default::default() }).into();
+        assert_eq!([What::Quick(Quick::Main), What::Widget(gpu), What::Widget(cpu), What::Home].map(|w| st.pin(&w)), [Some(0), Some(1), None, None]);
+        st.cfg.bar.order = vec![cpu, gpu];
+        st.cfg.bar.join(cpu, gpu);
+        assert_eq!([What::Joined(cpu), What::Widget(gpu)].map(|w| st.pin(&w)), [Some(1), Some(1)]);
+    }
     #[test]
     fn our_app_and_pins_follow_the_logo_even_with_a_cached_icon() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

@@ -25,13 +25,10 @@ pub fn draw(ui: &mut Ui, step: u8) {
             a.cut_top(62.0);
             ui.text(&tr("This is {}").replace("{}", smooth_core::APP), a.cut_top(36.0), ty::HERO, 600, c.text);
             a.cut_top(6.0);
-            let h = ui.para(tr("A floating bar instead of the taskbar, and one pill in the middle that turns into whatever you need: music, search, notes, a timer."), a, ty::HEAD, c.dim);
+            let h = ui.para(tr("A floating bar in place of the taskbar, with music, search, notes and a timer in the middle."), a, ty::HEAD, c.dim);
             a.cut_top(h + 20.0);
             for (gl, t) in [
-                (
-                    g::KEYBOARD,
-                    if st.cfg.bar.screens == Screens::Others { tr("The main screen keeps the Windows taskbar, and Windows keeps its keys.") } else { tr("The Windows key opens Start and search") },
-                ),
+                (g::KEYBOARD, if st.cfg.bar.screens == Screens::Others { tr("The main screen keeps the Windows taskbar and its keys.") } else { tr("The Windows key opens Start and search") }),
                 (g::SHIELD, tr("No account, no tracking, everything stays on this PC")),
                 (g::RESTART, tr("Right-click the clock, then Quit: your taskbar is back")),
             ] {

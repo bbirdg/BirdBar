@@ -133,6 +133,11 @@ fn widget(ui: &mut Ui, mut a: Rect, i: Island, compact: bool) {
         if !compact {
             back(ui, &mut h, i);
         }
+        // Joined parts share the one of the first.
+        if !compact || st.cfg.bar.glass(i) == i {
+            ui.pin(h.cut_right(28.0).center(28.0, 28.0), &What::Widget(i));
+            h.cut_right(6.0);
+        }
         title(ui, h, super::settings::island_name(i), right);
     };
     match i {
@@ -378,7 +383,13 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
     };
     ui.text(title, a.cut_top(28.0), ty::SMALL, 600, c.dim);
     a.cut_top(6.0);
-    for p in st.top.iter().take(TOP) {
+    let word = match st.top.get(&by) {
+        None => tr("Loading…"),
+        Some(v) if v.is_empty() => tr("Nothing here"),
+        Some(_) => "",
+    };
+    ui.text(word, rect(a.x, a.y, a.w, 38.0f32.min(a.h.max(0.0))), ty::BODY, 400, c.faint);
+    for p in st.top.get(&by).into_iter().flatten().take(TOP) {
         // On a small screen there is no room for all.
         if a.h < 37.0 {
             break;
@@ -393,9 +404,14 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
 
 fn weather(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
-    let Some(w) = &st.weather else { return };
+    let Some(w) = &st.weather else {
+        ui.pin(a.cut_top(28.0).cut_right(28.0), &What::Weather);
+        return ui.empty(a, g::SUN, tr("Loading…"), "");
+    };
     let town = st.cfg.weather.town.as_ref().map_or("", |t| t.name.as_str());
     let mut h = a.cut_top(64.0);
+    let mut side = h.cut_right(34.0);
+    ui.pin(side.cut_top(42.0).center(28.0, 28.0), &What::Weather);
     ui.p.text(sky_glyph(w.sky, w.day), h.cut_left(60.0), Ui::style(42.0, 400, c.text, smooth_compose::Align::Left));
     h.cut_left(8.0);
     ui.text(&degrees(st, w.temp), h.cut_left(84.0), ty::HERO, 600, c.text);
@@ -455,6 +471,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
     back(ui, &mut h, Island::ScreenTime);
+    ui.pin(h.cut_right(30.0).center(28.0, 28.0), &What::Widget(Island::ScreenTime));
     let next = h.cut_right(30.0).center(28.0, 28.0);
     if st.screen_day < 0 {
         ui.icon_button(next, g::RIGHT, tr("Next day"), Act::ScreenDay(st.screen_day + 1));
@@ -709,7 +726,14 @@ fn card(ui: &mut Ui, r: Rect, card: &Card) {
             _ => tr("just reset").into(),
         };
         let long = ui.p.measure(&when, ty::SMALL, 400) + 6.0;
-        ui.right(&when, t.cut_right(long), ty::SMALL, 400, c.faint);
+        let at = t.cut_right(long);
+        ui.right(&when, at, ty::SMALL, 400, c.faint);
+        if left > 0 {
+            // The exact time, for whoever points at it.
+            let spot = ui.icon_spot(at, &st.moment(w.resets_at), round::TINY, Act::None);
+            spot.glow = None;
+            spot.detail = when.clone();
+        }
         ui.text(&window_name(w), t, ty::BODY, 400, c.dim);
         let bar = rect(l.x, l.y + 5.0, l.w, 7.0);
         ui.p.fill(bar, 3.5, load_track(&c, v));

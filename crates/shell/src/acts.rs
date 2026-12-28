@@ -53,7 +53,9 @@ impl App {
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
-                if self.is_open(&w, at.monitor) && !self.soft {
+                if let Some(k) = self.st.pin(&w).filter(|k| self.st.pinned[*k].monitor == at.monitor) {
+                    self.unpin(k)
+                } else if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
                     let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
@@ -61,6 +63,7 @@ impl App {
                 }
             }
             Act::Close => self.close(true),
+            Act::PinPanel => self.pin_panel(at.slot),
 
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
@@ -311,6 +314,9 @@ impl App {
                 if ask {
                     self.st.drafts.insert(Field::WifiPassword, TextBox::default());
                     self.st.wifi_ask = Some(ssid);
+                    if let (Slot::Pin(no), Some(h)) = (at.slot, self.screen(at.monitor).map(|s| s.input)) {
+                        self.type_in(h, no);
+                    }
                     self.set_field(Some(Field::WifiPassword));
                     self.dirty |= topic::VIEW;
                 } else {
@@ -328,7 +334,6 @@ impl App {
             }
             Act::Mixer => {
                 self.st.mixer ^= true;
-                let _ = self.to.audio.send(audio::Cmd::Watch(self.st.mixer));
                 self.dirty |= topic::SOUND;
             }
             Act::Mute => {
@@ -364,10 +369,11 @@ impl App {
             }
             Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
             Act::Keyboard(id) => {
+                layouts::choose(id);
                 // A panel that made room for the menu has already forgotten whose keyboard it was.
                 if let Some(h) = [self.before(), self.st.active].into_iter().find(|h| wins::exists(*h)) {
                     wins::front(h);
-                    layouts::choose(h, id);
+                    layouts::ask(h, id);
                 }
                 self.later(Tick::Keyboard, 120);
             }

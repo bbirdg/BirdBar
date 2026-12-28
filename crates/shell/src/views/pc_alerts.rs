@@ -38,12 +38,9 @@ pub fn words(st: &State, a: &Alert) -> Words {
             tr("Clean the fans and let more air reach it."),
             "ms-settings:disksandvolumes",
         ),
-        About::Full(s) => say(
-            fill(tr("Disk {} is almost full"), &[&disk(&[s.letter])]),
-            capital(&fill(tr("{} left"), &[&bytes(s.free)])),
-            tr("Windows gets slower without free space. Delete what you do not need."),
-            "ms-settings:storagesense",
-        ),
+        About::Full(s) => {
+            say(fill(tr("Disk {} is almost full"), &[&disk(&[s.letter])]), capital(&fill(tr("{} left"), &[&bytes(s.free)])), tr("Windows gets slower without free space."), "ms-settings:storagesense")
+        }
         About::BlueScreens(c) => say(
             plural(c.count as u64, "blue screen in the last 30 days", "blue screens in the last 30 days"),
             fill(tr("The last one was on {}"), &[&day_month(Date::of(smooth_platform::util::to_local(c.last)))]),

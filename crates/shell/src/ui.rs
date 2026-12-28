@@ -4,6 +4,7 @@ use crate::state::*;
 use smooth_compose::painter::reads_left;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
+use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -301,6 +302,14 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
         self.p.icon(glyph, r, 15.0, self.c.dim);
         self.icon_spot(r, label, r.h / 2.0, act)
+    }
+    /// Keeps the panel open while other things are clicked.
+    pub fn pin(&mut self, r: Rect, w: &What) {
+        let on = self.st.pin(w).is_some();
+        if on {
+            self.p.fill(r, r.h / 2.0, self.c.track);
+        }
+        self.icon_button(r, if on { g::UNPIN } else { g::PIN }, if on { tr("Unpin") } else { tr("Keep open") }, Act::PinPanel).role = Role::Toggle(on);
     }
     /// Icon buttons have no words of their own to show on screen.
     pub fn icon_spot(&mut self, r: Rect, label: &str, radius: f32, act: Act) -> &mut Spot {

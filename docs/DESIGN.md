@@ -114,6 +114,9 @@ they do not have come from Windows.
 The search in the settings has no list of its own. It lays out every page and leaves out the rows that do not mention the words (`List::wanted`), so what it
 finds are the real switches, and a new setting is found without doing anything for it. English is understood in every language.
 
+Rows that belong together share one card. How tall it gets shows only at the end, so a page is laid out twice, first without painting (`List::paint`).
+Plain switches go into a grid of two columns, with what there is to add as a tooltip.
+
 ### From right to left
 
 Views are written from left to right. For Arabic `views::directed` turns on `Painter::flip`: places are mirrored while painting, and what the view
@@ -239,6 +242,20 @@ the other screens are gone, and the menu of it ends the program.
 
 There is no keyboard hook then, so nobody tells when the language of the keyboard changes. It is asked for every 400 ms, and only while the bar can be
 seen and there is more than one language.
+
+The language menu switches the whole session through the text services of Windows, as Win + Space does (`layouts::choose`). A message to the window in front is
+not enough: the desktop and apps from the Store ignore it.
+
+## Pinned panels
+
+One panel is open at a time, and closes with a click elsewhere. Pinning it moves it from `Shown::panel` to `State::pinned`, so whatever closes the open
+panel never meets it. There is one pin of each kind (`State::pin_no`); the pages of Quick settings and the parts of a joined island share theirs.
+
+- Each has a surface of its own (`Slot::Pin`) in a layer below everything that opens out of the bar. `layout::beside` finds the closest free place for a new one.
+  Those that are there already never move.
+- Something full screen hides those on its screen. What they show is not measured meanwhile (`App::open_panels`) and is asked for again afterwards.
+- Clicks in them leave the keyboard where it is. Only a field takes it (`App::type_in`). `App::settle` gives it back as soon as nothing here needs it, also
+  after a menu.
 
 ## Hiding
 
