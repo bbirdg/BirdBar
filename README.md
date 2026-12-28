@@ -2,7 +2,7 @@
 <h1 align="center">BirdBar</h1>
 <p align="center">A floating glass bar for Windows 11, in place of the taskbar.<br>Free, open source, no account, no tracking. English, Arabic and Polish.</p>
 <p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11, free"></a></p>
-<p align="center"><a href="README.ar.md"><b>اقرأها بالعربي</b></a> · <a href="https://github.com/fursonek/smooth">Smooth, the original</a></p>
+<p align="center"><a href="README.ar.md"><b>اقرأها بالعربي</b></a></p>
 
 ## Install
 
@@ -19,6 +19,7 @@ If *Windows protected your PC* appears, press **More info**, then **Run anyway**
 
 ## What's new
 
+- **Batteries** of a wireless mouse, keyboard or headset (Logitech and Bluetooth)
 - **AI usage**: what is left of Claude, ChatGPT Codex and Antigravity
 - **Spotify playlists** in the player, also without Premium
 - **Temperatures** of the processor (Beta) and the disks
@@ -29,21 +30,18 @@ If *Windows protected your PC* appears, press **More info**, then **Run anyway**
 
 [All changes](CHANGELOG.md)
 
-## What it adds to Smooth
-
-BirdBar is made from **[Smooth](https://github.com/fursonek/smooth)** by fursonek and contributors: the idea, the glass, the movement and most of the code are theirs.
+## What it does
 
 - **Arabic**, from right to left, also in search, dates and timers
 - **Keyboard language** on the bar, one click changes it
 - **Other screens only**, if you like: the main one keeps the Windows taskbar
 - **Graphics card, temperatures**, clock speed and fans
 - **See-through** where it lies over your window, and clicks go through
-- **AI usage, Spotify playlists, PC alerts**, joined islands
+- **AI usage, Spotify playlists, PC alerts**, batteries of wireless devices, joined islands
 - **Encrypted** clipboard list; copied pictures are saved as ordinary files
-- **Left out:** GitHub activity, login codes from notifications, other languages
 
 ![Dark, with AI usage and a Spotify playlist](docs/images/dark.png)
-![Search, the clipboard list, settings, the volume mixer and the weather](docs/images/more.png)
+![Search, the clipboard list, settings, the volume mixer and the batteries](docs/images/more.png)
 ![Light, with the processor and graphics card joined](docs/images/light.png)
 ![Arabic](docs/images/arabic.png)
 
@@ -55,7 +53,7 @@ BirdBar is made from **[Smooth](https://github.com/fursonek/smooth)** by fursone
 - **AI usage** comes from each service's own tool. BirdBar never sees your sign-in
 - **Processor temperature** (Beta) installs the [PawnIO](https://pawnio.eu) driver, only if you ask. If an anti-cheat complains, uninstall PawnIO. Not needed while [HWiNFO](https://www.hwinfo.com) runs
 
-> **Never paste a command from a comment into PowerShell to "fix" BirdBar or Smooth.** Those comments are malware.
+> **Never paste a command from a comment into PowerShell to "fix" BirdBar.** Those comments are malware.
 
 ## Build
 
@@ -71,7 +69,8 @@ How it works: [docs/DESIGN.md](docs/DESIGN.md)
 
 ## Licence
 
-[GNU GPL 3](LICENSE), like Smooth. The crates `motion`, `shapes` and `compose` also under MIT or Apache 2.0. Fonts: [SIL Open Font License](crates/shell/res/fonts).
+[GNU GPL 3](LICENSE). BirdBar is based on [Smooth](https://github.com/fursonek/smooth) by fursonek and contributors, changed since December 2026.
+The crates `motion`, `shapes` and `compose` also under MIT or Apache 2.0. Fonts: [SIL Open Font License](crates/shell/res/fonts).
 The BlackBird name and logo are not included: use your own if you publish a changed version.
 
-Weather by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Not affiliated with Microsoft or the makers of Smooth.
+Weather by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Not affiliated with Microsoft.

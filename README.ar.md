@@ -20,16 +20,11 @@
 <tr><td><b>اختفى شريط ويندوز؟</b></td><td>شغّل <code>birdbar.exe --restore</code></td></tr>
 </table>
 
-<h2 dir="rtl">وماذا عن Smooth؟</h2>
-
-<p dir="rtl">BirdBar مبني على <b><a href="https://github.com/fursonek/smooth">Smooth</a></b>، البرنامج الذي في الفيديو. الفكرة والزجاج وأغلب الكود لصاحبه fursonek والمساهمين معه. عندما جرّبته حذفه Windows Defender من جهازي، فعملت نسختي منه.</p>
-
-<p dir="rtl"><b>لماذا حذفه؟</b> على الأغلب <a href="https://github.com/fursonek/smooth/issues/71">إنذار خاطئ</a>. جرّبت BirdBar مع Defender ولم يعترض عليه.</p>
-
-<p align="center"><a href="https://github.com/fursonek/smooth"><b>صفحة Smooth، المشروع الأصلي</b></a> · <a href="README.md">English</a></p>
+<p align="center"><a href="README.md">English</a></p>
 
 ## ما الجديد؟
 
+- **البطاريات:** شحن الفأرة ولوحة المفاتيح والسماعة اللاسلكية (Logitech وBluetooth)
 - **استخدام الذكاء الاصطناعي:** كم بقي لك في Claude وChatGPT Codex وAntigravity
 - **قوائمك في Spotify** داخل المشغّل، حتى من دون Premium
 - **حرارة** المعالج (تجريبي) والأقراص
@@ -40,19 +35,18 @@
 
 [كل التغييرات](CHANGELOG.md)
 
-## ماذا أضفت؟
+## ماذا يقدّم؟
 
 - **العربية** من اليمين إلى اليسار، وفي البحث والمواعيد والمؤقتات أيضاً
 - **لغة الكيبورد** على الشريط، وتتغير بضغطة واحدة
 - **الشاشات الأخرى فقط** إذا أردت، ويبقى شريط ويندوز على الرئيسية
 - **كرت الشاشة ودرجات الحرارة** وسرعة المعالج والمراوح
 - **يصبح شفافاً** فوق نافذتك، وتمر الضغطة من خلاله
-- **استخدام الذكاء الاصطناعي وقوائم Spotify وتنبيهات الجهاز** ودمج أجزاء الشريط
+- **استخدام الذكاء الاصطناعي وقوائم Spotify وتنبيهات الجهاز** وبطاريات الأجهزة اللاسلكية ودمج أجزاء الشريط
 - **قائمة ما نسخته** مشفّرة، أما الصور فتُحفظ كملفات عادية
-- **ما حذفته:** نشاط GitHub، ورموز الدخول من الإشعارات، وأغلب اللغات
 
 ![BirdBar بالعربي](docs/images/arabic.png)
-![البحث والحافظة والإعدادات وصوت كل برنامج والطقس](docs/images/more.png)
+![البحث والحافظة والإعدادات وصوت كل برنامج والبطاريات](docs/images/more.png)
 
 ## هل هو آمن؟
 
@@ -62,12 +56,12 @@
 - **استخدام الذكاء الاصطناعي** يأتي من أداة كل خدمة، ولا يرى BirdBar بيانات دخولك
 - **حرارة المعالج** (تجريبي) تثبّت برنامج التشغيل [PawnIO](https://pawnio.eu)، فقط إذا طلبتها. إذا اعترضت حماية لعبة، احذف PawnIO. لا حاجة إليه أثناء عمل [HWiNFO](https://www.hwinfo.com)
 
-> **لا تلصق أبداً أمراً من تعليق في PowerShell بحجة «إصلاح» BirdBar أو Smooth.** هذه التعليقات برامج ضارة.
+> **لا تلصق أبداً أمراً من تعليق في PowerShell بحجة «إصلاح» BirdBar.** هذه التعليقات برامج ضارة.
 
 ## الرخصة
 
-[GNU GPL 3](LICENSE) مثل Smooth، والخطوط برخصة [SIL Open Font License](crates/shell/res/fonts). اسم BlackBird وشعاره غير مشمولين.
+[GNU GPL 3](LICENSE). ‏BirdBar مبني على [Smooth](https://github.com/fursonek/smooth) من fursonek والمساهمين، مع تعديلات منذ ديسمبر 2026. الخطوط برخصة [SIL Open Font License](crates/shell/res/fonts). اسم BlackBird وشعاره غير مشمولين.
 
-الطقس من [Open-Meteo](https://open-meteo.com) (CC BY 4.0). المشروع غير تابع لمايكروسوفت ولا لأصحاب Smooth.
+الطقس من [Open-Meteo](https://open-meteo.com) (CC BY 4.0). المشروع غير تابع لمايكروسوفت.
 
 </div>
