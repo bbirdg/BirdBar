@@ -1,5 +1,6 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
 pub mod bar;
+pub mod batteries;
 pub mod clips;
 pub mod home;
 pub mod menu;
@@ -46,6 +47,7 @@ pub mod topic {
     pub const KEYBOARD: u32 = 1 << 25;
     pub const UPDATE: u32 = 1 << 26;
     pub const AI: u32 = 1 << 28;
+    pub const BATTERIES: u32 = 1 << 29;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -98,6 +100,7 @@ fn single_topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Island(I::Ai) | What::Widget(I::Ai) => AI | CLOCK | ICONS,
+        What::Island(I::Batteries) | What::Widget(I::Batteries) => BATTERIES,
         What::Widget(_) | What::Joined(_) => VIEW,
         What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,

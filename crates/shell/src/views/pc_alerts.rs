@@ -59,6 +59,9 @@ pub fn words(st: &State, a: &Alert) -> Words {
             tr("Choose the higher refresh rate in the settings."),
             "ms-settings:display-advanced",
         ),
+        About::Battery { name, level, .. } => {
+            say(fill(tr("Low battery: {}"), &[&whole(name.clone())]), capital(&fill(tr("{} left"), &[&smooth_core::i18n::percent(*level)])), tr("Charge it soon."), "ms-settings:bluetooth")
+        }
         About::Restart => say(tr("Windows is waiting for a restart").into(), tr("An update is waiting to finish").into(), tr("Use Restart, not Shut down."), "ms-settings:windowsupdate"),
     }
 }
@@ -69,6 +72,7 @@ fn glyph(a: &Alert) -> char {
         About::Memory(_) => g::MEMORY,
         About::RefreshRate { .. } => g::SCREEN,
         About::Restart => g::RESTART,
+        About::Battery { kind, .. } => super::batteries::glyph(kind),
     }
 }
 

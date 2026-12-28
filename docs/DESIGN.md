@@ -373,6 +373,7 @@ only counts at two looks in a row. Alerts that are switched off are not looked f
 | memory | the tables of the mainboard: DDR4 up to 2666 or DDR5 up to 4800 although all sticks can do more. Only full-size sticks, never laptops |
 | blue screens | event 1001 of the last 30 days |
 | restart | two keys in the registry, there for over a day |
+| batteries | 15% or less, not charging; over at 25% or on the cable. They come from the look described under *Batteries* |
 
 What cannot be read is no alert, and no sign that one is over either. Many boards name the basic speed of the memory as the most it can do until XMP or EXPO is
 on; then there is nothing to tell.
@@ -380,6 +381,23 @@ on; then there is nothing to tell.
 The pill tells each alert once. It tells it again after 30 days, or when it went away and came back. While somebody wants quiet, plays, watches something in full
 screen or is not there, it waits for a better minute. Until it is solved or dismissed, it stands above the notifications in Home. What was dismissed
 stays away until it gets worse (`Alert::weight`): another blue screen, a further warning.
+
+## Batteries
+
+`platform/batteries.rs` looks at wireless devices, `core/batteries.rs` says which of them the bar shows. A look goes to two places:
+
+- **Logitech with a receiver or on a cable**, in their own language, HID++ (`core/hidpp.rs`). BirdBar only asks: name, kind, a number that tells the device
+  from others, and the level. Each question has a mark of ours, so G HUB can ask at the same time. The first look finds out who is there and how each
+  tells its level; after that a level is one question. A device that does not answer is asleep and keeps the level it told last.
+  What there is to know about the questions came from [Solaar](https://github.com/pwr-Solaar/Solaar),
+  [OpenLogi](https://github.com/AprilNEA/OpenLogi) and [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), and so did the voltages of the batteries.
+- **Bluetooth**, where Windows knows the level of many devices.
+
+Devices do not announce their level to everybody, so they are asked: every 15 seconds while the panel is open, every two minutes for the bar, every ten
+only for the alert, and two seconds after something was plugged in. Never during a game or with the screen off, and nothing stays open in between. Without
+the island and the alert nobody is asked at all.
+
+Tried on a PRO X 2 DEX. The other ways to tell a level (`Gauge`) have tests, but no device here.
 
 ## AI usage
 
@@ -496,7 +514,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - `birdbar --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `ai-plain`, `ai-troubles`,
   `bar-ai`, `bar-ai-names`, `settings-ai`, `bar-joined`, `widget-joined`, `widget-joined4`, `menu-join`, `settings-bar`, `playlists`, `playlist-songs`, `playlist-queue`, `playlist-order`, `song-order`, `player-volume`, `settings-find:word`, `pill-timer`, `pc-alerts`,
-  `pill-alert0` to `pill-alert6`… `scroll=200` moves the list in it. `settings-bar` starts at Joined islands. Use `scroll=0` for the top.
+  `pill-alert0` to `pill-alert7`, `bar-batteries`, `bar-batteries-all`, `widget-batteries`, `batteries-settings`… `scroll=200` moves the list in it. `settings-bar` starts at Joined islands. Use `scroll=0` for the top.
   The temperature helper has `heat-` and a state (`offer`, `fetching`, `asking`, `declined`, `on`, `outdated`, `blocked`, `virtual`…), with `-card`, `-settings` or `-toast`
   after it for the other places it shows in.
 - `birdbar-sensors --check` prints what there is of the helper, the driver and the processor, and who may do what with them. It changes nothing. As administrator

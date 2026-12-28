@@ -84,6 +84,15 @@ fn main() {
                 let _ = tx.send(net::Cmd::Devices);
                 wait(4000);
             }
+            // The second look knows whom to ask.
+            "batteries" => {
+                let mut links = batteries::Links::default();
+                for _ in 0..2 {
+                    let t = Instant::now();
+                    let all = batteries::look(&mut links);
+                    println!("{:?} in {:?}", all.iter().map(|d| (&d.name, d.kind, d.level, d.power, d.asleep)).collect::<Vec<_>>(), t.elapsed());
+                }
+            }
             "power" => {
                 println!("{:?} {:?}", power::battery(), power::mode());
                 println!("{:?}", power::plans());

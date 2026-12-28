@@ -5,6 +5,7 @@
 pub mod ai;
 pub mod apps;
 pub mod audio;
+pub mod batteries;
 pub mod checks;
 pub mod clipboard;
 pub mod drives;

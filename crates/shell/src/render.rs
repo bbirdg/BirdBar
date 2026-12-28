@@ -5,7 +5,7 @@ use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Config, Detail, Island, Warm};
+use smooth_core::config::{BatteryShows, Config, Detail, Island, Warm};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -266,6 +266,30 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             return Some(vec![]);
         }
+        "bar-batteries" | "bar-batteries-all" | "bar-batteries-none" | "bar-batteries-joined" => {
+            st.cfg.bar.order.insert(0, Island::Batteries);
+            match name {
+                "bar-batteries-all" => st.cfg.bar.batteries = BatteryShows::All,
+                "bar-batteries-none" => st.batteries.all = Some(vec![]),
+                "bar-batteries-joined" => st.cfg.bar.join(Island::Memory, Island::Batteries),
+                _ => {}
+            }
+            return Some(vec![]);
+        }
+        "batteries-joined" => {
+            st.cfg.bar.order.insert(0, Island::Batteries);
+            st.cfg.bar.join(Island::Memory, Island::Batteries);
+            What::Joined(Island::Memory)
+        }
+        "batteries-settings" => {
+            st.cfg.bar.order.insert(0, Island::Batteries);
+            st.drafts.insert(Field::Settings, TextBox::new(tr("Batteries")));
+            What::Settings(Page::Bar)
+        }
+        "batteries-none" | "batteries-asking" => {
+            st.batteries = Batteries { all: (name == "batteries-none").then(Vec::new), busy: name == "batteries-asking" };
+            What::Widget(Island::Batteries)
+        }
         // As most people see it, short enough to fit without scrolling.
         "ai-plain" => {
             let known = &mut st.ai.readings;
@@ -349,11 +373,14 @@ fn alarm(st: &mut State) {
         memory: Some(Ram { basic: 4800, now: 4800, can: 6000 }),
         blue_screens: Some(Crashes { count: 3, last: day }),
         restart: Some(Restart::Waiting(day)),
+        batteries: vec![],
     };
     for (scope, minutes) in [(Scope::All, 2900), (Scope::Heat, 2915)] {
         st.pc.look(scope, &f, day + minutes * 60);
         f.drives[0].trouble = None;
     }
+    let low = Found { batteries: st.batteries.all.clone().unwrap_or_default(), ..Default::default() };
+    st.pc.look(Scope::Batteries, &low, day);
 }
 
 /// The temperature of the processor, for whom it is new or does not work: the panel that explains it, with `-card` the Processor panel,
@@ -805,7 +832,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), kind: Default::default(), connected, battery };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -824,6 +851,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.keyboards = vec![keyboard(1, "ENG", "English (United Kingdom)"), keyboard(2, "POL", "Polish (Poland)")];
     st.keyboard = 1;
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
+    use smooth_core::batteries::{Device, Kind, Power};
+    let battery = |name: &str, kind, level, power, asleep| Device { id: name.into(), name: name.into(), kind, level, power, asleep };
+    st.batteries.all = Some(vec![
+        battery("Headphones", Kind::Headset, 80, Power::Charging, false),
+        battery("MX Keys S", Kind::Keyboard, 64, Power::Battery, true),
+        battery("PRO X Superlight 2", Kind::Mouse, 12, Power::Battery, false),
+    ]);
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];

@@ -1,5 +1,6 @@
 //! Connection, Wi-Fi networks, Bluetooth.
 use crate::Post;
+use smooth_core::batteries::Kind;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,6 +26,7 @@ pub struct Wifi {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Bluetooth {
     pub name: String,
+    pub kind: Kind,
     pub connected: bool,
     pub battery: Option<u8>,
 }
@@ -287,17 +289,26 @@ fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: D
     Some(format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID><name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth_name}</authentication><encryption>{enc_name}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>"))
 }
 
-fn paired() -> Vec<Bluetooth> {
+pub(crate) fn paired() -> Vec<Bluetooth> {
     const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
+    /// Words such as `Input.Mouse`.
+    const CATEGORY: &HSTRING = h!("System.Devices.Aep.Category");
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
     let ask = |selector: Result<HSTRING>| -> Result<Vec<Bluetooth>> {
-        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone()].into();
+        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone(), CATEGORY.clone()].into();
         let all = DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&selector?, &props)?.join()?;
         Ok(all
             .into_iter()
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None })
+                let words = d.Properties().ok()?.Lookup(CATEGORY).ok().and_then(|v| {
+                    let mut words = Array::new();
+                    v.cast::<windows::Foundation::IPropertyValue>().ok()?.GetStringArray(&mut words).ok()?;
+                    Some(words.iter().map(HSTRING::to_string).collect::<Vec<_>>().join(" "))
+                });
+                let name = d.Name().ok()?.to_string();
+                let kind = Kind::named(&format!("{} {name}", words.unwrap_or_default()));
+                Some(Bluetooth { name, kind, connected: on, battery: None })
             })
             .collect())
     };

@@ -1,5 +1,6 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
 pub mod arabic;
+pub mod batteries;
 pub mod bubble;
 pub mod calc;
 pub mod config;
@@ -8,6 +9,7 @@ pub mod edit;
 pub mod feeds;
 pub mod hardware;
 pub mod helper;
+pub mod hidpp;
 pub mod i18n;
 pub mod ics;
 pub mod layout;

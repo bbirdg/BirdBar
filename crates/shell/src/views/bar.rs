@@ -1,8 +1,10 @@
 //! The bar: the islands and the pill at rest.
+use super::batteries;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
+use smooth_core::batteries::Power;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island, Seat};
 use smooth_core::date::{countdown, minutes};
@@ -79,7 +81,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             _ if parts.len() > 1 => None,
             // The bar shows one figure, pointing at it shows the rest.
-            Island::Memory | Island::Disk | Island::Gpu | Island::Ai if !s.detail.is_empty() => Some(s.detail.clone()),
+            Island::Memory | Island::Disk | Island::Gpu | Island::Ai | Island::Batteries if !s.detail.is_empty() => Some(s.detail.clone()),
             // Without words on it, it says them when pointed at.
             Island::ShowDesktop => Some(s.label.clone()),
             _ => None,
@@ -106,6 +108,7 @@ fn detail(st: &State, i: Island) -> String {
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::ScreenTime => span(st.screen.total(st.today())),
         Island::Ai => on_bar(st).map(|(p, w)| format!("{} {}", p.name, limit(&st.cfg.ai, w.used))).collect::<Vec<_>>().join(", "),
+        Island::Batteries => batteries::detail(batteries::shown(st)),
         _ => String::new(),
     }
 }
@@ -361,8 +364,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         _ => {}
     }
+    let parts: Vec<_> = st.cfg.bar.parts(&i).iter().filter(|p| **p != Island::Batteries || !batteries::quiet(st)).collect();
+    if parts.is_empty() {
+        return;
+    }
     f.gap(12.0);
-    for (n, &part) in st.cfg.bar.parts(&i).iter().enumerate() {
+    for (n, &&part) in parts.iter().enumerate() {
         if n > 0 {
             f.gap(8.0);
             f.add(1.0, |ui, r| ui.p.fill(r.inset(0.0, 10.0), 0.0, c.line));
@@ -469,6 +476,26 @@ fn widget(f: &mut Flow, st: &State, i: Island) {
                 f.icon(g::BOLT, 15.0, c.dim);
                 f.gap(7.0);
                 f.text(tr("AI usage"), ty::SMALL, 400, c.dim);
+            }
+        }
+        Island::Batteries => {
+            let all = batteries::shown(st);
+            for (n, d) in all.iter().enumerate() {
+                f.gap(if n > 0 { 12.0 } else { 0.0 });
+                f.icon(batteries::glyph(d.kind), 15.0, c.dim);
+                f.gap(6.0);
+                f.add(batteries::LEVEL, |ui, r| batteries::meter(ui, r.center(r.w, 6.0), d));
+                f.gap(7.0);
+                if d.power == Power::Charging {
+                    f.icon(g::BOLT, 11.0, c.good);
+                    f.gap(3.0);
+                }
+                f.sized(&percent(batteries::level(d)), "88%", ty::BODY, 600, batteries::ink(&c, d));
+            }
+            if all.is_empty() {
+                f.icon(g::BATTERY[10], 17.0, c.dim);
+                f.gap(7.0);
+                f.text(tr("Batteries"), ty::SMALL, 400, c.dim);
             }
         }
         _ => {}

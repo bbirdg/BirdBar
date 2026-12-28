@@ -38,8 +38,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let width = |i| st.hidden_widths.get(&i).copied().unwrap_or_else(|| bar::size(st, sh, *ctx, i).0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { width(*i) } }).collect();
-    // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    // Keep the user's position in the order even when all favourite apps are closed, or no battery is low.
+    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Batteries) || i.w > 0.0);
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -171,6 +171,26 @@ mod tests {
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
         assert!(width > 42.0 && width <= ctx.w * 0.2);
+    }
+
+    #[test]
+    fn batteries_only_when_low_take_no_space_until_then() {
+        use smooth_core::batteries::Device;
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let original = islands(&st, &sh, &mut ctx, None);
+        let memory = bar::size(&st, &sh, ctx, Island::Memory).0;
+        st.cfg.bar.order.push(Island::Batteries);
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|p| p.0 == Island::Batteries), "it says what it is before anything was found");
+        st.cfg.bar.batteries = smooth_core::config::BatteryShows::Low;
+        let mut mouse = |level| st.batteries.all = Some(vec![Device { id: "m".into(), level, ..Default::default() }]);
+        mouse(40);
+        assert_eq!(islands(&st, &sh, &mut ctx, None), original);
+        st.cfg.bar.join(Island::Memory, Island::Batteries);
+        assert_eq!(bar::size(&st, &sh, ctx, Island::Memory).0, memory, "no empty part, and no line before it");
+        st.cfg.bar.split(Island::Memory);
+        st.batteries.all.as_mut().unwrap()[0].level = 9;
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|p| p.0 == Island::Batteries && p.1.w > 60.0));
     }
 
     #[test]

@@ -55,6 +55,8 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
+    /// Something was plugged in or pulled out.
+    Devices,
     /// Active Windows power plan changed.
     PowerScheme,
     Explorer,
@@ -259,6 +261,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 _ => push(Ev::Power),
             },
+            WM_DEVICECHANGE => push(Ev::Devices),
             WM_WTSSESSION_CHANGE => match w.0 as u32 {
                 WTS_SESSION_LOCK => push(Ev::Visible(false)),
                 WTS_SESSION_UNLOCK => push(Ev::Visible(true)),

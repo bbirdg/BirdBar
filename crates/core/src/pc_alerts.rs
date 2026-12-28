@@ -1,5 +1,6 @@
 //! What is worth a word about the computer itself, and when. `platform/checks.rs` looks; what it finds is judged here.
 //! What could not be read is no reason for an alert, and no sign that one is over.
+use crate::batteries::{Device, Kind, Power};
 use crate::config::PcAlerts;
 use crate::hardware::{Heat, Ram};
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,8 @@ pub enum Scope {
     All,
     /// Only how warm the drives are.
     Heat,
+    /// Only the batteries of wireless devices, which no other look covers.
+    Batteries,
 }
 
 /// What a look at the computer has found. Whatever was not asked for or gave no answer is missing.
@@ -24,6 +27,7 @@ pub struct Found {
     pub memory: Option<Ram>,
     pub blue_screens: Option<Crashes>,
     pub restart: Option<Restart>,
+    pub batteries: Vec<Device>,
 }
 /// One drive, with everything that has a letter on it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -74,6 +78,7 @@ pub enum About {
     Memory(Ram),
     RefreshRate { name: String, hz: u32, best: u32 },
     Restart,
+    Battery { name: String, kind: Kind, level: u8 },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Alert {
@@ -87,11 +92,12 @@ impl Alert {
         match self.about {
             About::Trouble { .. } => 0,
             About::Hot { .. } => 1,
-            About::Full(_) => 2,
-            About::BlueScreens(_) => 3,
-            About::Memory(_) => 4,
-            About::RefreshRate { .. } => 5,
-            About::Restart => 6,
+            About::Battery { .. } => 2,
+            About::Full(_) => 3,
+            About::BlueScreens(_) => 4,
+            About::Memory(_) => 5,
+            About::RefreshRate { .. } => 6,
+            About::Restart => 7,
         }
     }
     /// A warning mask for drives, a measure of how bad it is for the rest.
@@ -99,6 +105,7 @@ impl Alert {
         match &self.about {
             About::Trouble { bits, .. } => *bits as i64,
             About::Full(s) if s.share() < VERY_FULL => 2,
+            About::Battery { level, .. } if *level <= VERY_LOW => 2,
             About::BlueScreens(c) => c.last,
             About::Memory(r) => r.can as i64 - r.now as i64,
             About::RefreshRate { hz, best, .. } => *best as i64 - *hz as i64,
@@ -113,6 +120,7 @@ impl Alert {
             About::Memory(_) => by.memory,
             About::RefreshRate { .. } => by.refresh_rate,
             About::Restart => by.restart,
+            About::Battery { .. } => by.batteries,
         }
     }
 }
@@ -130,6 +138,8 @@ const VERY_FULL: f64 = 0.05;
 /// An alert is over a little later than it began, or it would come and go with every file and every degree.
 const ROOM_AGAIN: f64 = 0.17;
 const COOL_AGAIN: f32 = 5.0;
+const CHARGED_AGAIN: u8 = 25;
+const VERY_LOW: u8 = 5;
 const DAY: i64 = 86400;
 const AGAIN: i64 = 30 * DAY;
 /// Two looks at the heat count as two in a row if they are this far apart, in seconds.
@@ -164,7 +174,11 @@ impl Watch {
     pub fn look(&mut self, scope: Scope, f: &Found, now: i64) -> bool {
         let was = (self.known.clone(), self.restart);
         let mut list: Vec<Alert> = std::mem::take(&mut self.all);
-        list.retain(|a| scope == Scope::Heat && !matches!(a.about, About::Hot { .. }));
+        list.retain(|a| match a.about {
+            About::Battery { .. } => scope != Scope::Batteries,
+            About::Hot { .. } => scope == Scope::Batteries,
+            _ => scope != Scope::All,
+        });
         let (mut bad, mut fine) = (vec![], vec![]);
         // `None`: it cannot be said yet.
         let mut judge = |key: String, wrong: Option<bool>, about: About| match wrong {
@@ -208,6 +222,11 @@ impl Watch {
                 }
                 None => {}
             }
+        }
+        for d in &f.batteries {
+            let key = format!("battery-{}", d.id);
+            let low = d.low() || d.power == Power::Battery && d.level < CHARGED_AGAIN && self.known.contains_key(&key);
+            judge(key, Some(low), About::Battery { name: d.name.clone(), kind: d.kind, level: d.level });
         }
         for k in fine {
             self.known.remove(&k);
@@ -480,5 +499,28 @@ mod tests {
         w.look(Scope::All, &space(100), T);
         assert!(keys(&w).is_empty());
         assert!(serde_json::from_str::<Watch>("{\"known\":{\"space\":{}},\"later\":1}").is_ok());
+    }
+    #[test]
+    fn a_low_battery_is_told_once_until_it_was_charged() {
+        let mut w = Watch::default();
+        let at = |level, power| Found { batteries: vec![Device { id: "m".into(), name: "Mouse".into(), level, power, ..Default::default() }], ..Default::default() };
+        let mut look = |level, power, now| {
+            w.look(Scope::Batteries, &at(level, power), now);
+            (w.list().count(), w.tell(now).is_some())
+        };
+        assert_eq!(look(16, Power::Battery, T), (0, false));
+        assert_eq!(look(15, Power::Battery, T), (1, true));
+        assert_eq!(look(17, Power::Battery, T + 60), (1, false), "some levels go up and down a little");
+        assert_eq!(look(4, Power::Battery, T + DAY), (1, false));
+        assert_eq!(look(4, Power::Charging, T + DAY), (0, false));
+        assert_eq!(look(14, Power::Battery, T + 2 * DAY), (1, true), "taken off the cable too soon");
+        // Other looks leave it alone, and it leaves them alone.
+        w.look(Scope::All, &space(100), T);
+        w.look(Scope::Heat, &Found::default(), T);
+        assert_eq!(keys(&w), ["battery-m", "space"]);
+        w.look(Scope::Batteries, &Found::default(), T);
+        assert_eq!(keys(&w), ["space"]);
+        w.keep(&PcAlerts { space: false, ..Default::default() });
+        assert!(keys(&w).is_empty());
     }
 }

@@ -1,5 +1,6 @@
 //! The panels that open above the smaller islands.
 use super::bar::*;
+use super::batteries;
 use super::quick;
 use crate::state::*;
 use crate::ui::*;
@@ -61,6 +62,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             }
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + cards_height(&cards(st)) + quick::FOOT).min(max).min(680.0)),
+            Island::Batteries => (372.0, (PAD * 2.0 + 34.0 + batteries::height(st) + quick::FOOT).min(max)),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
                 (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
@@ -80,6 +82,7 @@ fn section_height(st: &State, i: Island) -> f32 {
         Island::Disk => 64.0,
         Island::Ai => accounts(st).count().max(1) as f32 * ACCOUNT,
         Island::ScreenTime => 36.0,
+        Island::Batteries => batteries::part_height(st),
         _ => 0.0,
     };
     HEAD + body
@@ -284,6 +287,15 @@ fn widget(ui: &mut Ui, mut a: Rect, i: Island, compact: bool) {
             } else {
                 a.cut_top(4.0);
                 limits(ui, a);
+            }
+        }
+        Island::Batteries => {
+            title(ui, &mut a, "");
+            if compact {
+                batteries::part(ui, a);
+            } else {
+                a.cut_top(4.0);
+                batteries::panel(ui, a);
             }
         }
         Island::Wallpaper => {
@@ -836,6 +848,9 @@ pub fn body(ui: &mut Ui, w: &What) {
             a.cut_top(CARD_GAP);
         }
         return;
+    }
+    if *w == What::Widget(Island::Batteries) {
+        return batteries::rows(ui, a);
     }
     if *w != What::Widget(Island::Wallpaper) {
         return;

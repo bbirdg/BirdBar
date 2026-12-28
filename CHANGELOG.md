@@ -2,6 +2,20 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.5.0
+
+### New
+
+- Batteries: the charge of your wireless mouse, keyboard or headset on the bar (Settings → Bar → Batteries)
+- For Logitech devices with a receiver, without G HUB, and Bluetooth devices that report their battery
+- PC alert when one is at 15% or less
+
+### العربية
+
+- البطاريات: شحن الفأرة ولوحة المفاتيح والسماعة اللاسلكية على الشريط (الإعدادات ← الشريط ← البطاريات)
+- لأجهزة Logitech ذات المستقبِل، من دون G HUB، وأجهزة Bluetooth التي تُعلن عن شحنها
+- تنبيه عندما يصل شحن أحدها إلى 15% أو أقل
+
 ## BirdBar 1.4.0
 
 ### New

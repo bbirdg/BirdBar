@@ -36,6 +36,10 @@ choice!(
     DiskShows { Free, Activity }
 );
 choice!(
+    /// Which devices the battery island shows.
+    BatteryShows { Lowest, All, Low }
+);
+choice!(
     /// Which limit of an account stands for all of them.
     Number { Fullest, Session, Week }
 );
@@ -112,6 +116,7 @@ pub enum Island {
     Tray,
     ShowDesktop,
     Ai,
+    Batteries,
 }
 
 impl Island {
@@ -129,13 +134,14 @@ impl Island {
         Island::Tray,
         Island::ShowDesktop,
         Island::Ai,
+        Island::Batteries,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
     }
     pub fn joinable(self) -> bool {
-        self.measured() || matches!(self, Island::Ai | Island::ScreenTime)
+        self.measured() || matches!(self, Island::Ai | Island::ScreenTime | Island::Batteries)
     }
     /// Shows figures that have to be measured again and again.
     pub fn measured(self) -> bool {
@@ -226,6 +232,9 @@ pub struct Bar {
     pub disk: DiskShows,
     /// Next to the load of the processor and the graphics card, where there is one to read.
     pub temperatures: bool,
+    pub batteries: BatteryShows,
+    /// Devices whose battery nobody wants to see, by `batteries::Device::id`.
+    pub hidden_batteries: Vec<String>,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -362,10 +371,12 @@ pub struct PcAlerts {
     pub blue_screens: bool,
     /// Windows has waited for a restart for over a day.
     pub restart: bool,
+    /// Of wireless devices.
+    pub batteries: bool,
 }
 impl PcAlerts {
     pub fn any(&self) -> bool {
-        self.drives || self.space || self.refresh_rate || self.memory || self.blue_screens || self.restart
+        self.drives || self.space || self.refresh_rate || self.memory || self.blue_screens || self.restart || self.batteries
     }
 }
 
@@ -477,6 +488,8 @@ impl Default for Bar {
             language: true,
             disk: DiskShows::Free,
             temperatures: true,
+            batteries: BatteryShows::Lowest,
+            hidden_batteries: vec![],
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),
@@ -507,7 +520,7 @@ impl Default for Alerts {
 }
 impl Default for PcAlerts {
     fn default() -> Self {
-        Self { drives: true, space: true, refresh_rate: true, memory: true, blue_screens: true, restart: false }
+        Self { drives: true, space: true, refresh_rate: true, memory: true, blue_screens: true, restart: false, batteries: true }
     }
 }
 impl Default for Games {

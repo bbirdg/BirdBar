@@ -25,6 +25,8 @@ pub fn look(scope: Scope, by: &PcAlerts) -> Found {
         memory: (all && by.memory).then(memory).flatten(),
         blue_screens: (all && by.blue_screens).then(blue_screens).flatten(),
         restart: (all && by.restart).then(restart),
+        // Those have a thread of their own.
+        batteries: vec![],
     }
 }
 

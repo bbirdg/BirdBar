@@ -441,6 +441,12 @@ impl App {
                 }
             }
             Act::AiRefresh => self.ai_look(0),
+            Act::FindSetting(words) => {
+                self.open(What::Settings(Page::Bar), Some(at.monitor), None);
+                self.st.drafts.insert(Field::Settings, TextBox::new(words));
+                self.dirty |= topic::VIEW;
+            }
+            Act::BatteryRefresh => self.look_at_batteries(),
             Act::WarmUp(account) => self.warm_by_hand(account),
             Act::UseReset => self.use_reset(),
             // One at a time: Windows may still be asking about the last one.

@@ -272,6 +272,10 @@ pub enum Act {
     Update,
     /// Ask the AI services again.
     AiRefresh,
+    /// The settings with this already looked for.
+    FindSetting(&'static str),
+    /// Look at the batteries of wireless devices now.
+    BatteryRefresh,
     /// Start the 5 hours of this AI account.
     WarmUp(String),
     UseReset,
@@ -408,6 +412,15 @@ pub struct Music {
     pub opening: bool,
 }
 
+/// The batteries of wireless devices.
+#[derive(Clone, Debug, Default)]
+pub struct Batteries {
+    /// `None` until the first look.
+    pub all: Option<Vec<smooth_core::batteries::Device>>,
+    /// Somebody waits for a look.
+    pub busy: bool,
+}
+
 /// The helper that reads the temperature of the processor.
 #[derive(Clone, Debug, Default)]
 pub struct Helper {
@@ -481,6 +494,7 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    pub batteries: Batteries,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -595,6 +609,7 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            batteries: Default::default(),
             screens: vec![],
             mode: None,
             plans: vec![],

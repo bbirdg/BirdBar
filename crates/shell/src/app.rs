@@ -10,6 +10,7 @@ use crate::update::Answer;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
+use smooth_core::batteries::Device;
 use smooth_core::color::Palette;
 use smooth_core::config::{Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Screens, Theme};
 use smooth_core::edit::TextBox;
@@ -76,6 +77,8 @@ pub enum Tick {
     Calendars,
     /// Is there a new version?
     Update,
+    /// The batteries of wireless devices.
+    Batteries,
     /// Is something wrong with the computer itself?
     Checks,
     /// Are its drives too warm?
@@ -149,6 +152,7 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
     pub stats: Sender<os::stats::Ask>,
+    pub batteries: Sender<()>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -314,6 +318,7 @@ impl App {
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
+            batteries: os::batteries::start(link.post(Msg::Batteries)),
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
@@ -638,6 +643,10 @@ impl App {
             self.cancel(Tick::Stats);
         }
         self.ai_demand();
+        match self.battery_pace() {
+            Some(ms) => self.after(Tick::Batteries, if self.st.batteries.all.is_none() { 1000 } else { ms }),
+            None => self.cancel(Tick::Batteries),
+        }
         let mixing = self.showing(&What::Quick(Quick::Sound)) || self.st.mixer && self.showing(&What::Quick(Quick::Main));
         if std::mem::replace(&mut self.mixing, mixing) != mixing {
             let _ = self.to.audio.send(audio::Cmd::Watch(mixing));
@@ -853,6 +862,9 @@ impl App {
                 }
             }
             Tick::Ai => self.ai_tick(),
+            Tick::Batteries => {
+                let _ = self.to.batteries.send(());
+            }
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
@@ -988,6 +1000,7 @@ impl App {
                 self.dirty |= topic::CLOCK;
                 if on {
                     self.after(Tick::Display, 1500);
+                    self.after(Tick::Batteries, 3000);
                 }
             }
             Ev::Power => {
@@ -996,6 +1009,8 @@ impl App {
                 }
             }
             Ev::PowerScheme => self.refresh_power(),
+            // A cable, a receiver. The device needs a moment.
+            Ev::Devices => self.later(Tick::Batteries, 2000),
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
@@ -1270,6 +1285,7 @@ impl App {
                 st.top = top;
                 self.dirty |= topic::STATS;
             }
+            Msg::Batteries(all) => self.batteries(all),
             Msg::Checked(scope, found) => self.checked(scope, &found),
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
@@ -2038,12 +2054,15 @@ impl App {
     }
     fn prepare_group(&mut self, i: Island) {
         let parts = self.st.cfg.bar.parts(&i);
-        let screen = parts.contains(&Island::ScreenTime);
+        let (screen, batteries) = (parts.contains(&Island::ScreenTime), parts.contains(&Island::Batteries));
         if parts.iter().any(|i| i.measured()) {
             self.later(Tick::Stats, 0);
         }
         if screen {
             self.screen_time();
+        }
+        if batteries {
+            self.look_at_batteries();
         }
     }
     /// A pinned panel can be seen again: go on measuring and looking, and leave what was chosen in it as it is.
@@ -2057,6 +2076,7 @@ impl App {
             }
             What::Joined(i) => self.prepare_group(*i),
             What::Widget(Island::ScreenTime) => self.screen_time(),
+            What::Widget(Island::Batteries) => self.look_at_batteries(),
             What::Widget(i) if i.measured() => self.later(Tick::Stats, 0),
             _ => {}
         }
@@ -2102,6 +2122,7 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Joined(i) => self.prepare_group(*i),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
+            What::Widget(Island::Batteries) => self.look_at_batteries(),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -2385,6 +2406,30 @@ impl App {
             self.checking = request_check(self.checking, scope, || jobs::checks(&self.link, scope, by));
         }
     }
+    pub fn look_at_batteries(&mut self) {
+        self.st.batteries.busy = self.to.batteries.send(()).is_ok();
+        self.dirty |= topic::BATTERIES;
+    }
+    /// How often to look at them, in milliseconds. Nobody disturbs devices during a game.
+    fn battery_pace(&self) -> Option<u64> {
+        if self.game || !self.visible {
+            None
+        } else if self.widgets().contains(&Island::Batteries) {
+            Some(15_000)
+        } else if self.st.cfg.bar.order.contains(&Island::Batteries) {
+            Some(2 * 60_000)
+        } else {
+            self.st.cfg.pc_alerts.batteries.then_some(10 * 60_000)
+        }
+    }
+    fn batteries(&mut self, all: Vec<Device>) {
+        self.dirty |= topic::BATTERIES;
+        let cfg = &self.st.cfg;
+        let wanted = |d: &&Device| cfg.pc_alerts.batteries && !cfg.bar.hidden_batteries.contains(&d.id);
+        let found = Found { batteries: all.iter().filter(wanted).cloned().collect(), ..Default::default() };
+        self.st.batteries = Batteries { all: Some(all), busy: false };
+        self.judge(Scope::Batteries, &found);
+    }
     fn checked(&mut self, scope: Scope, found: &Found) {
         let requested = self.checking.take();
         if scope == Scope::All {
@@ -2392,6 +2437,9 @@ impl App {
         } else if requested == Some(Scope::All) {
             self.check(Scope::All);
         }
+        self.judge(scope, found);
+    }
+    fn judge(&mut self, scope: Scope, found: &Found) {
         let before: Vec<_> = self.st.pc.list().cloned().collect();
         let news = self.st.pc.look(scope, found, util::now());
         self.st.pc.keep(&self.st.cfg.pc_alerts);
@@ -2674,6 +2722,10 @@ impl App {
             crate::search::pins_changed(&mut self.st);
         }
         let other_figures = was.bar.order != now.bar.order || was.bar.disk != now.bar.disk || was.bar.temperatures != now.bar.temperatures;
+        let batteries = |c: &Config| (c.bar.order.contains(&Island::Batteries), c.bar.hidden_batteries.clone(), c.pc_alerts.batteries);
+        if batteries(&was) != batteries(&now) {
+            let _ = self.to.batteries.send(());
+        }
         if other_figures || was.bar.joined != now.bar.joined {
             self.st.hidden_widths.clear();
             // Panels of islands that were joined have become one.
@@ -2779,7 +2831,7 @@ fn request_check(running: Option<Scope>, scope: Scope, start: impl FnOnce() -> b
     match running {
         None => start().then_some(scope),
         Some(Scope::All) => Some(Scope::All),
-        Some(Scope::Heat) => Some(scope),
+        Some(Scope::Heat | Scope::Batteries) => Some(scope),
     }
 }
 

@@ -360,6 +360,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
         Island::Ai => tr("AI usage"),
+        Island::Batteries => tr("Batteries"),
     }
 }
 
@@ -469,6 +470,9 @@ fn rows(l: &mut List, p: Page) {
             if st.helper.installed || cfg.bar.order.contains(&Island::Cpu) {
                 processor_heat(l);
             }
+            if cfg.bar.order.contains(&Island::Batteries) {
+                device_batteries(l);
+            }
             l.section(tr("Apps"));
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             let size = cfg.bar.icon_size;
@@ -527,6 +531,7 @@ fn rows(l: &mut List, p: Page) {
                 flip(tr("Memory speed"), tr("When the memory can run faster"), cfg.pc_alerts.memory, |c| c.pc_alerts.memory ^= true),
                 flip(tr("Blue screens"), tr("When Windows has crashed in the last 30 days"), cfg.pc_alerts.blue_screens, |c| c.pc_alerts.blue_screens ^= true),
                 flip(tr("Waiting for a restart"), tr("When Windows has waited for one for over a day"), cfg.pc_alerts.restart, |c| c.pc_alerts.restart ^= true),
+                flip(tr("Low battery"), tr("When a wireless device needs charging"), cfg.pc_alerts.batteries, |c| c.pc_alerts.batteries ^= true),
             ]);
             l.note(tr("Each alert shows once, then stays in the home panel until solved or dismissed."));
             l.section(tr("From other apps"));
@@ -694,6 +699,21 @@ pub fn languages(now: &str) -> Vec<Pick<'static>> {
 pub fn warm_words(c: &Ai) -> (String, String) {
     let times: Vec<String> = c.warm_times.iter().map(|t| warmup::written(*t)).collect();
     (format!("{}-{}", warmup::written(c.warm_from), warmup::written(c.warm_to)), times.join(", "))
+}
+
+fn device_batteries(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg.bar;
+    l.section(tr("Batteries"));
+    l.pick(tr("On the bar"), "", picks!(cfg.batteries, bar.batteries; tr("The lowest") => BatteryShows::Lowest, tr("All") => BatteryShows::All, tr("Only when low") => BatteryShows::Low));
+    let devices: Vec<_> = st.batteries.all.iter().flatten().collect();
+    let devices = devices.iter().map(|d| {
+        let (id, on) = (d.id.clone(), !cfg.hidden_batteries.contains(&d.id));
+        (d.name.as_str(), "", on, Act::Set(Change::new(move |c| if on { c.bar.hidden_batteries.push(id.clone()) } else { c.bar.hidden_batteries.retain(|x| *x != id) })))
+    });
+    l.grid(&devices.collect::<Vec<_>>());
+    l.note(tr("Logitech devices with a receiver, and Bluetooth devices that report their battery."));
+    l.ui.out.topics |= super::topic::BATTERIES;
 }
 
 fn ai(l: &mut List) {
