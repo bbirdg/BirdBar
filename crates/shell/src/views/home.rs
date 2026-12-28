@@ -258,7 +258,7 @@ fn playback(ui: &mut Ui, mut a: Rect) {
     if t.duration > 0.0 || level.is_some() {
         let line = rect(a.x, a.bottom() - 24.0, a.w, 24.0);
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
-        let v = level.map_or_else(|| (now / t.duration) as f32, |n| f32::from(n) / 100.0);
+        let v = level.map_or((now / t.duration) as f32, |n| f32::from(n) / 100.0);
         ui.p.fill(bar, 2.0, c.track);
         if level != Some(0) {
             ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
