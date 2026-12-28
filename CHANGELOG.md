@@ -13,7 +13,7 @@ What is under a version here becomes the text of its release.
 - Covers next to the songs of your playlists, with the newest song first or last
 - Scroll over the player to change its own volume
 - Sort your playlists like Spotify, A to Z, or by dragging them
-- Temperature of the processor without HWiNFO: "Show temperature" in the Processor panel. Installs the PawnIO driver and asks for an administrator once
+- Temperature of the processor without HWiNFO (Beta): "Show temperature" in the Processor panel. Installs the PawnIO driver and asks for an administrator once
 - Temperature of each disk in the Disks panel
 - PC alerts: a failing or hot disk, little free space, a screen or memory below its speed, blue screens
 - Search in the settings
@@ -43,7 +43,7 @@ What is under a version here becomes the text of its release.
 - صور الأغلفة بجانب الأغاني في قوائمك، والأحدث أولًا أو آخرًا
 - حرّك عجلة الفأرة فوق المشغّل لتغيير صوته
 - رتّب قوائمك مثل Spotify أو أبجديًا أو بسحبها
-- حرارة المعالج من دون HWiNFO: «إظهار الحرارة» في لوحة المعالج. يثبّت برنامج التشغيل PawnIO ويطلب إذن المسؤول مرة واحدة
+- حرارة المعالج من دون HWiNFO (تجريبي): «إظهار الحرارة» في لوحة المعالج. يثبّت برنامج التشغيل PawnIO ويطلب إذن المسؤول مرة واحدة
 - حرارة كل قرص في لوحة الأقراص
 - تنبيهات الجهاز: قرص فيه مشكلة أو ساخن، مساحة قليلة، شاشة أو ذاكرة أبطأ مما تستطيع، شاشات زرقاء
 - بحث في الإعدادات

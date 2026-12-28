@@ -52,7 +52,7 @@ GitHub builds every file from the code here. `SHA256SUMS.txt` has the checksums.
 
 Your data stays in `%LOCALAPPDATA%\BirdBar`. BirdBar asks GitHub once a day for a new version, which you can switch off. Weather and calendars go online only if you add them, and playlist covers come from Spotify. AI usage is read by the tools of each service on your PC: BirdBar never sees your sign-in.
 
-The processor's temperature needs the [PawnIO](https://pawnio.eu) driver. BirdBar installs it only if you ask for it. With [HWiNFO](https://www.hwinfo.com) running it is not needed.
+The processor's temperature needs the [PawnIO](https://pawnio.eu) driver. BirdBar installs it only if you ask for it. This is a Beta: if an anti-cheat complains, uninstall PawnIO in Windows under *Settings → Apps → Installed apps*. With [HWiNFO](https://www.hwinfo.com) running it is not needed.
 
 > **Never paste a command from a comment into PowerShell to "fix" BirdBar or Smooth.** Those comments are malware.
 

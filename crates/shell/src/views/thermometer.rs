@@ -49,7 +49,12 @@ pub fn draw(ui: &mut Ui) {
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     ui.p.icon(g::CPU, head.cut_left(38.0).center(38.0, 38.0), 30.0, c.accent);
     head.cut_left(14.0);
-    ui.text(tr("Processor temperature"), head, ty::TITLE, 600, c.text);
+    let title = tr("Processor temperature");
+    ui.text(title, head.cut_left(ui.p.measure(title, ty::TITLE, 600) + 8.0), ty::TITLE, 600, c.text);
+    if st.stats.processor.source != Source::Program {
+        // On the line of the title, not in its middle.
+        ui.text(tr("Beta"), head.offset(0.0, 2.0), ty::SMALL, 400, c.faint);
+    }
     a.cut_top(12.0);
     let (text, button) = words(st);
     for s in text {

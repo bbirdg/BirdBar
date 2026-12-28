@@ -48,6 +48,7 @@ Temperatures = درجات الحرارة
 On the processor and graphics card islands, and in the Disks panel = في جزأي المعالج وكرت الشاشة، وفي لوحة الأقراص
 HWiNFO and Core Temp work too while they run. HWiNFO also has the fan: tick Shared Memory Support under Main Settings. Its free version stops sharing after 12 hours. = يمكن أيضًا استخدام HWiNFO أو Core Temp أثناء عملهما. ويعرض HWiNFO سرعة المروحة أيضًا: فعّل Shared Memory Support من Main Settings. نسخته المجانية توقف المشاركة بعد 12 ساعة.
 Processor temperature = حرارة المعالج
+Beta = تجريبي
 From HWiNFO or Core Temp, which is running = من HWiNFO أو Core Temp، وهو يعمل الآن
 On, from the BirdBar helper = تعمل، من أداة BirdBar المساعدة
 Not set up = غير مُعدّة
