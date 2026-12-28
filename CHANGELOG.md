@@ -10,11 +10,24 @@ What is under a version here becomes the text of its release.
 - For Logitech devices with a receiver, without G HUB, and Bluetooth devices that report their battery
 - PC alert when one is at 15% or less
 
+### Better
+
+- Pinned panels stay exactly where they were
+- Panels show their shape while they load, and refresh quietly
+- The menu of the icon next to the clock looks like BirdBar
+- "Check for updates" in the right-click menus
+- Even spacing in all panels, better contrast in the light theme
+
 ### العربية
 
 - البطاريات: شحن الفأرة ولوحة المفاتيح والسماعة اللاسلكية على الشريط (الإعدادات ← الشريط ← البطاريات)
 - لأجهزة Logitech ذات المستقبِل، من دون G HUB، وأجهزة Bluetooth التي تُعلن عن شحنها
 - تنبيه عندما يصل شحن أحدها إلى 15% أو أقل
+- اللوحات المثبتة تبقى في مكانها تمامًا
+- تظهر اللوحات بشكلها أثناء التحميل، وتتحدّث بهدوء
+- قائمة الأيقونة بجانب الساعة بشكل BirdBar
+- «تحقّق من التحديثات» في قوائم زر الفأرة الأيمن
+- مسافات متساوية في كل اللوحات، وتباين أفضل في المظهر الفاتح
 
 ## BirdBar 1.4.0
 

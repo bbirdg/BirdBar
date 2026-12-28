@@ -4,7 +4,7 @@ use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Shimmer, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
@@ -55,6 +55,26 @@ pub enum Place {
     Body(usize),
 }
 
+/// The places of a page that wait for their content, and the light over them.
+type Shine = Option<(Vec<(Rect, f32)>, Shimmer)>;
+fn shine(cx: &Cx, kids: &VisualCollection, shine: &mut Shine, places: &[(Rect, f32)]) -> Result<()> {
+    let k = cx.scale;
+    let places: Vec<_> = if cx.motion.reduced { vec![] } else { places.iter().map(|(r, q)| (px(*r, k), q * k)).collect() };
+    // Painting the same again must not start the light over.
+    if shine.as_ref().map_or(places.is_empty(), |s| s.0 == places) {
+        return Ok(());
+    }
+    if let Some((_, s)) = shine.take() {
+        kids.Remove(&s.visual)?;
+    }
+    if !places.is_empty() {
+        let s = Shimmer::new(cx.gfx, &places, k, Color::WHITE.alpha(if cx.st.pal.dark { 0.16 } else { 0.7 }), smooth_core::i18n::rtl())?;
+        kids.InsertAtTop(&s.visual)?;
+        *shine = Some((places, s));
+    }
+    Ok(())
+}
+
 /// The scrolled part. It is painted in strips, and only the ones near the view exist.
 struct Body {
     clip: ContainerVisual,
@@ -64,6 +84,7 @@ struct Body {
     ring: Option<Frame>,
     focus: Option<Frame>,
     caret: Option<Caret>,
+    shine: Shine,
     thumb: SpriteVisual,
     area: Rect,
     total: f32,
@@ -89,7 +110,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, shine: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -132,6 +153,7 @@ impl Body {
                 kids.InsertAtBottom(&l.visual)?;
             }
         }
+        shine(cx, &kids, &mut self.shine, &self.out.shimmer)?;
         match self.out.ring {
             Some((r, q)) => {
                 if self.ring.is_none() {
@@ -251,6 +273,7 @@ pub struct Page {
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
+    shine: Shine,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
@@ -279,6 +302,7 @@ impl Page {
             caret: None,
             wave: None,
             marquee: None,
+            shine: None,
             sprites: HashMap::new(),
             gone: vec![],
             held: None,
@@ -368,6 +392,7 @@ impl Page {
     fn parts(&mut self, cx: &Cx) -> Result<()> {
         let (k, pal, kids) = (cx.scale, &cx.st.pal, self.root.Children()?);
         let area = (self.size.w, self.size.h);
+        shine(cx, &kids, &mut self.shine, &self.out.shimmer)?;
         match self.out.ring {
             Some((r, q)) => {
                 if self.ring.is_none() {
@@ -651,6 +676,13 @@ impl Page {
         let Some(b) = &self.body else { return chrome.collect() };
         let (top, bottom): (Vec<_>, Vec<_>) = chrome.partition(|p| matches!(p, Place::Chrome(i) if self.out.spots[*i].r.y < b.area.y));
         top.into_iter().chain((0..b.out.spots.len()).map(Place::Body)).chain(bottom).collect()
+    }
+    /// What is only written on the page, and whether it can be seen now. The numbers go on far behind those of the places.
+    pub fn said(&self) -> impl Iterator<Item = (Place, Rect, &str)> {
+        const SAID: usize = 0x20000;
+        let chrome = self.out.said.iter().enumerate().map(|(n, s)| (Place::Chrome(SAID + n), s.0, s.1.as_str()));
+        let body = self.body.iter().flat_map(|b| b.out.said.iter().enumerate().map(|(n, s)| (Place::Body(SAID + n), s.0.offset(b.area.x, b.area.y - b.scroll), s.1.as_str())));
+        chrome.chain(body)
     }
     /// The place of a field's text on the page and the size of its letters.
     pub fn edit(&self, f: Field) -> Option<(Rect, f32)> {

@@ -1,7 +1,7 @@
 //! Doing what was asked for.
 use crate::app::{App, Tick};
 use crate::jobs;
-use crate::overlay::{grows_from, panel_owner, Slot};
+use crate::overlay::{grows_from, panel_owner, Panel, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
@@ -41,7 +41,7 @@ impl App {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
-                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
+                if matches!(at.slot, Slot::Bar(i) if self.shown.panel.as_ref().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
@@ -58,7 +58,9 @@ impl App {
                 } else if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    let from = (panel_owner(&w).is_some() && grows_from(&self.st, &Panel::new(w.clone(), at.monitor, at.from)).is_none()
+                        || matches!(w, What::Widget(smooth_core::config::Island::Apps)))
+                    .then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -304,7 +306,10 @@ impl App {
                 }
                 self.dirty |= topic::NET;
             }
-            Act::RefreshWifi => self.after(Tick::Rescan, 0),
+            Act::RefreshWifi => {
+                self.press_refresh(Asked::Wifi);
+                self.after(Tick::Rescan, 0)
+            }
             Act::Bluetooth(on) => {
                 self.st.net.bluetooth = Some(on);
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
@@ -429,6 +434,10 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::LookForUpdate => self.look_for_update(),
+            Act::CheckForUpdates => {
+                self.look_for_update();
+                self.bring_up(What::Update)
+            }
             Act::Update => {
                 let Some(r) = self.st.update.newer().cloned() else { return };
                 if self.run.trial || !crate::update::installed() {
@@ -440,13 +449,19 @@ impl App {
                     crate::update::fetch(&self.link, r);
                 }
             }
-            Act::AiRefresh => self.ai_look(0),
+            Act::AiRefresh => {
+                self.press_refresh(Asked::Ai);
+                self.ai_look(0)
+            }
             Act::FindSetting(words) => {
                 self.open(What::Settings(Page::Bar), Some(at.monitor), None);
                 self.st.drafts.insert(Field::Settings, TextBox::new(words));
                 self.dirty |= topic::VIEW;
             }
-            Act::BatteryRefresh => self.look_at_batteries(),
+            Act::BatteryRefresh => {
+                self.press_refresh(Asked::Batteries);
+                self.look_at_batteries()
+            }
             Act::WarmUp(account) => self.warm_by_hand(account),
             Act::UseReset => self.use_reset(),
             // One at a time: Windows may still be asking about the last one.

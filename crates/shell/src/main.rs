@@ -14,6 +14,7 @@ mod layout;
 mod music;
 mod overlay;
 mod pick;
+mod popup;
 mod render;
 mod search;
 mod state;

@@ -78,7 +78,9 @@ pub fn title(st: &State, w: &What) -> String {
 }
 
 pub fn topics(st: &State, w: &What) -> u32 {
-    match w {
+    // Each of them says whether it is pinned.
+    let pin = if st.pin_no(w).is_some() { topic::VIEW } else { 0 };
+    pin | match w {
         What::Island(i) => st.cfg.bar.parts(i).iter().fold(0, |bits, &part| bits | single_topics(&What::Island(part))),
         What::Joined(i) => st.cfg.bar.parts(i).iter().fold(0, |bits, &part| bits | single_topics(&What::Widget(part))),
         _ => single_topics(w),

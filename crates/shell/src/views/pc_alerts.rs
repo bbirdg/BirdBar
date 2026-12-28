@@ -3,6 +3,7 @@ use super::bar::degrees;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::Island;
 use smooth_core::date::Date;
 use smooth_core::i18n::{capital, day_month, plural, tr, whole};
 use smooth_core::pc_alerts::{About, Alert};
@@ -14,7 +15,7 @@ pub struct Words {
     pub fact: String,
     /// What to do about it.
     pub advice: &'static str,
-    /// The page of the Windows settings where that is done.
+    /// The page of the Windows settings where that is done. Empty: our own panel shows more.
     pub page: &'static str,
 }
 
@@ -60,7 +61,7 @@ pub fn words(st: &State, a: &Alert) -> Words {
             "ms-settings:display-advanced",
         ),
         About::Battery { name, level, .. } => {
-            say(fill(tr("Low battery: {}"), &[&whole(name.clone())]), capital(&fill(tr("{} left"), &[&smooth_core::i18n::percent(*level)])), tr("Charge it soon."), "ms-settings:bluetooth")
+            say(fill(tr("Low battery: {}"), &[&whole(name.clone())]), capital(&fill(tr("{} left"), &[&smooth_core::i18n::percent(*level)])), tr("Charge it soon."), "")
         }
         About::Restart => say(tr("Windows is waiting for a restart").into(), tr("An update is waiting to finish").into(), tr("Use Restart, not Shut down."), "ms-settings:windowsupdate"),
     }
@@ -76,7 +77,6 @@ fn glyph(a: &Alert) -> char {
     }
 }
 
-const GAP: f32 = 8.0;
 const PAD: f32 = 10.0;
 /// What stands to the left and to the right of the words.
 const SIDES: (f32, f32) = (52.0, 40.0);
@@ -111,10 +111,10 @@ pub fn draw(ui: &mut Ui, a: &mut smooth_core::Rect) {
         let mut q = rect(r.x + SIDES.0, r.y + PAD, r.w - SIDES.0 - SIDES.1, r.h - 2.0 * PAD);
         ui.text(&w.title, q.cut_top(TITLE), ty::BODY, 600, c.text);
         let text = body(&w);
-        let label = tr("Open settings");
+        let (label, act) = if w.page.is_empty() { (tr("Show batteries"), Act::Open(What::Widget(Island::Batteries))) } else { (tr("Windows settings"), Act::Url(w.page.into())) };
         let foot = q.cut_bottom(BUTTON);
         ui.para(&text, q, ty::SMALL, c.dim);
-        ui.button(rect(foot.x, foot.y, ui.button_width(None, label), BUTTON), None, label, Kind::Normal, Act::Url(w.page.into())).detail = format!("{}. {text}", w.title);
+        ui.button(rect(foot.x, foot.y, ui.button_width(None, label), BUTTON), None, label, Kind::Normal, act).detail = format!("{}. {text}", w.title);
     }
 }
 

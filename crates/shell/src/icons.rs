@@ -37,6 +37,8 @@ pub fn own(apps: &[(&str, &str)], shortcuts: &[smooth_core::tasks::Shortcut]) ->
 
 /// Before the id of an app: its icon without the tile behind it.
 pub const MARK: &str = "mark:";
+/// Before that: for light glass, where white cannot be seen.
+pub const INK: &str = "ink:";
 
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
@@ -45,6 +47,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(BIG) {
         return image::load(p, crate::jobs::BIG).ok().or_else(|| apps::preview(p, 256));
+    }
+    if let Some(p) = key.strip_prefix(INK) {
+        return load(p, window).map(image::inked);
     }
     if let Some(p) = key.strip_prefix(MARK) {
         let whole = load(p, window)?;

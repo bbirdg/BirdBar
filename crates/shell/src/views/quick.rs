@@ -13,7 +13,10 @@ const TRAY_COLS: usize = 8;
 const CHOICE: f32 = 44.0;
 const DEVICE: f32 = 48.0;
 const PASSWORD: f32 = 46.0;
-pub const FOOT: f32 = 36.0 + 10.0;
+pub const FOOT: f32 = 36.0 + GAP;
+
+/// How many rows stand in for those that are still looked for.
+const FIRST: usize = 3;
 
 fn wifi_height(st: &State) -> f32 {
     let n = &st.net;
@@ -24,7 +27,7 @@ fn wifi_height(st: &State) -> f32 {
         return 150.0;
     }
     if n.networks.is_empty() {
-        return 96.0;
+        return if n.scanned { 96.0 } else { FIRST as f32 * DEVICE };
     }
     let ask = n.networks.iter().any(|w| st.wifi_ask.as_ref() == Some(&w.ssid));
     n.networks.len() as f32 * DEVICE + if ask { PASSWORD } else { 0.0 }
@@ -32,7 +35,11 @@ fn wifi_height(st: &State) -> f32 {
 
 fn bluetooth_height(st: &State) -> f32 {
     if st.net.bluetooth != Some(true) || st.net.devices.is_empty() {
-        96.0
+        if st.net.listed || st.net.bluetooth != Some(true) {
+            96.0
+        } else {
+            FIRST as f32 * DEVICE
+        }
     } else {
         st.net.devices.len() as f32 * DEVICE
     }
@@ -135,14 +142,14 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
 
 pub fn footer(a: &mut Rect) -> Rect {
     let mut foot = a.cut_bottom(FOOT);
-    foot.cut_top(10.0);
+    foot.cut_top(GAP);
     foot
 }
 /// The button at the left of a footer that asks again, and says so while that goes on.
-pub fn refresh(ui: &mut Ui, foot: &mut Rect, busy: bool, act: Act) {
+pub fn refresh(ui: &mut Ui, foot: &mut Rect, what: Asked, act: Act) {
     let r = foot.cut_left(132.0);
     foot.cut_left(8.0);
-    if busy {
+    if ui.st.refreshing(what) {
         ui.button(r, None, tr("Refreshing…"), Kind::Quiet, Act::None).glow = None;
     } else {
         ui.button(r, Some(g::REFRESH), tr("Refresh"), Kind::Normal, act);
@@ -304,7 +311,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
     ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
-    ui.pin(foot.cut_right(36.0).center(30.0, 30.0), &What::Quick(Quick::Main));
+    ui.pin_at(foot.cut_right(36.0).center(30.0, 30.0), &What::Quick(Quick::Main));
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
         foot.cut_left(6.0);
@@ -350,7 +357,7 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
     head(ui, &mut a, "Wi-Fi", st.net.wifi.map(|on| (on, Act::Wifi(!on))));
     let mut foot = footer(&mut a);
     if on {
-        refresh(ui, &mut foot, st.net.scanning, Act::RefreshWifi);
+        refresh(ui, &mut foot, Asked::Wifi, Act::RefreshWifi);
     }
     ui.button(foot, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
     if !on {
@@ -359,10 +366,20 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
         let button = a.cut_bottom(36.0).center(180.0, 34.0);
         ui.empty(a, g::PLACE, tr("Windows hides the network list"), tr("Allow location access for desktop apps"));
         ui.button(button, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-location".into()));
+    } else if st.net.networks.is_empty() && !st.net.scanned {
+        first(ui, a);
     } else if st.net.networks.is_empty() {
-        ui.empty(a, g::WIFI[4], tr("Looking for networks…"), "");
+        ui.empty(a, g::WIFI[4], tr("No networks found"), "");
     } else {
         ui.out.body = Some((a, wifi_height(st)));
+    }
+}
+
+/// Rows until the first devices or networks are found.
+fn first(ui: &mut Ui, mut a: Rect) {
+    ui.waits(a);
+    for n in 0..FIRST {
+        ui.bones(a.cut_top(DEVICE).inset(12.0, 2.0), 20.0, 2, n);
     }
 }
 
@@ -373,6 +390,8 @@ fn bluetooth(ui: &mut Ui, mut a: Rect) {
     ui.button(footer(&mut a), None, tr("Bluetooth settings"), Kind::Normal, Act::Url("ms-settings:bluetooth".into()));
     if !on {
         ui.empty(a, g::BLUETOOTH, tr("Bluetooth is off"), "");
+    } else if st.net.devices.is_empty() && !st.net.listed {
+        first(ui, a);
     } else if st.net.devices.is_empty() {
         ui.empty(a, g::BLUETOOTH, tr("No paired devices"), "");
     } else {

@@ -226,7 +226,9 @@ impl Watch {
         for d in &f.batteries {
             let key = format!("battery-{}", d.id);
             let low = d.low() || d.power == Power::Battery && d.level < CHARGED_AGAIN && self.known.contains_key(&key);
-            judge(key, Some(low), About::Battery { name: d.name.clone(), kind: d.kind, level: d.level });
+            // It takes a real reading to begin with.
+            let low = (!d.asleep || self.known.contains_key(&key)).then_some(low);
+            judge(key, low, About::Battery { name: d.name.clone(), kind: d.kind, level: d.level });
         }
         for k in fine {
             self.known.remove(&k);
@@ -514,6 +516,10 @@ mod tests {
         assert_eq!(look(4, Power::Battery, T + DAY), (1, false));
         assert_eq!(look(4, Power::Charging, T + DAY), (0, false));
         assert_eq!(look(14, Power::Battery, T + 2 * DAY), (1, true), "taken off the cable too soon");
+        let asleep = Found { batteries: vec![Device { id: "k".into(), level: 3, asleep: true, ..Default::default() }], ..Default::default() };
+        let mut other = Watch::default();
+        other.look(Scope::Batteries, &asleep, T);
+        assert!(keys(&other).is_empty(), "nobody has measured that now");
         // Other looks leave it alone, and it leaves them alone.
         w.look(Scope::All, &space(100), T);
         w.look(Scope::Heat, &Found::default(), T);

@@ -117,6 +117,8 @@ struct List<'u, 'a, 'p> {
     /// Rows that belong together share one card. The one that is being filled, and those before it.
     group: Option<Rect>,
     groups: Vec<Rect>,
+    /// What the next row has to say below its title is still on its way.
+    waits: bool,
 }
 
 pub type Pick<'x> = (&'x str, bool, Change);
@@ -124,7 +126,7 @@ pub type Pick<'x> = (&'x str, bool, Change);
 impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     fn new(ui: &'u mut Ui<'a, 'p>, a: Rect, dry: bool) -> Self {
         let find = sought(ui.st).to_string();
-        List { ui, a, dry, find, page: Page::General, under: String::new(), headed: false, group: None, groups: vec![] }
+        List { ui, a, dry, find, page: Page::General, under: String::new(), headed: false, group: None, groups: vec![], waits: false }
     }
     /// The cards lie below their rows, and how tall they are shows only at the end: so everything is laid out once before.
     fn paint(ui: &'u mut Ui<'a, 'p>, a: Rect, rows: impl Fn(&mut Self)) {
@@ -211,17 +213,23 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
         self.card(title, sub, "", ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, more: &str, ctl: f32) -> Option<Rect> {
+        let waits = std::mem::take(&mut self.waits);
         if !self.wanted(title, sub, more) {
             return None;
         }
-        let r = self.place(if sub.is_empty() { ROW.0 } else { ROW.1 });
+        let r = self.place(if sub.is_empty() && !waits { ROW.0 } else { ROW.1 });
         if self.dry {
             return None;
         }
         let c = self.ui.c;
         let q = r.inset(ROW_PAD, 0.0);
         let w = q.w - ctl - 14.0;
-        if sub.is_empty() {
+        if waits {
+            let line = rect(q.x, q.y + 30.0, w, 18.0);
+            self.ui.text(title, rect(q.x, q.y + 10.0, w, 20.0), ty::BODY, 400, c.text);
+            self.ui.waits(line);
+            self.ui.bone(rect(line.x, line.cy() - 4.0, 130.0, 9.0));
+        } else if sub.is_empty() {
             self.ui.text(title, rect(q.x, q.y, w, q.h), ty::BODY, 400, c.text);
         } else {
             self.ui.text(title, rect(q.x, q.y + 10.0, w, 20.0), ty::BODY, 400, c.text);
@@ -609,10 +617,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
             l.section(tr("Calendars"));
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
+                l.waits = st.calendar_loaded.get(i).is_none();
                 l.button(
                     &smooth_core::ics::label(u),
                     match st.calendar_loaded.get(i) {
-                        None => tr("Loading…"),
+                        None => "",
                         Some(false) => tr("Could not load calendar"),
                         Some(true) => tr("Refreshes every half hour"),
                     },
@@ -650,10 +659,13 @@ fn rows(l: &mut List, p: Page) {
             match (&u.stage, u.newer()) {
                 (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
                 (_, Some(r)) => l.button(&title, &tr("BirdBar {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
-                (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
+                (Stage::Looking, _) => {
+                    l.waits = true;
+                    let _ = l.row(&title, "", 0.0);
+                }
                 (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
-                (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
+                (Stage::Rest, None) => l.button(&title, "", tr("Check for updates"), Act::LookForUpdate),
             }
             l.toggle(tr("Look for new versions"), tr("Asks GitHub once a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             l.note(tr("Free software, GPL 3.0. Based on Smooth by fursonek and contributors. Not affiliated with Microsoft."));
@@ -721,7 +733,6 @@ fn ai(l: &mut List) {
     // How it stands with a service, in a few words.
     let state = |s: Service| match st.ai.readings.get(&s) {
         _ if cfg.off.contains(&s) => String::new(),
-        Some(r) if r.busy && r.plans.is_empty() => tr("Loading…").into(),
         Some(r) => match (r.plans.first(), r.trouble) {
             (_, Some(t)) => super::widgets::why_not(t).into(),
             (Some(p), _) => p.main(cfg.number, smooth_platform::util::now()).map_or(String::new(), |w| super::bar::limit(cfg, w.used)),
@@ -741,6 +752,7 @@ fn ai(l: &mut List) {
     let (absent, here): (Vec<_>, Vec<_>) = Service::ALL.iter().copied().partition(|s| st.ai.readings.get(s).is_some_and(|r| r.trouble == Some(smooth_core::usage::Trouble::Missing)));
     for s in here {
         let on = !cfg.off.contains(&s);
+        l.waits = on && st.ai.readings.get(&s).is_some_and(|r| r.busy && r.plans.is_empty() && r.trouble.is_none());
         l.switch(s.name(), &state(s), on, Act::Set(Change::new(move |c| if on { c.ai.off.push(s) } else { c.ai.off.retain(|x| *x != s) })));
     }
     if st.ai.accounts.iter().any(|p| p.maker == Service::Antigravity.name()) {

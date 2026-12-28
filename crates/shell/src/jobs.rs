@@ -39,7 +39,8 @@ pub enum Msg {
     Tray(os::tray::Event),
     Windows(os::wins::Change),
     Stats(os::stats::Ask, os::stats::Stats, os::stats::Tops),
-    Batteries(Vec<smooth_core::batteries::Device>),
+    /// The batteries of wireless devices, and which wish this answers.
+    Batteries((u64, Vec<smooth_core::batteries::Device>)),
     /// What a look at the computer itself has found.
     Checked(Scope, Found),
     Copied(Copied),

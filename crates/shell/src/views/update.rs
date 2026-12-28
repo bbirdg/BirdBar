@@ -59,10 +59,15 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&format!("{} {shown}", smooth_core::APP), rect(head.x, head.y + 1.0, head.w, 25.0), ty::TITLE, 600, c.text);
     let sub = match (&u.stage, newer) {
         (_, true) => tr("You have {}").replace("{}", &own.to_string()),
-        (Stage::Looking, _) => tr("Looking for a new version…").into(),
+        (Stage::Looking, _) => String::new(),
         _ => tr("This is the newest version").into(),
     };
-    ui.text(&sub, rect(head.x, head.y + 26.0, head.w, 18.0), ty::SMALL, 400, c.dim);
+    let line = rect(head.x, head.y + 26.0, head.w, 18.0);
+    if sub.is_empty() {
+        ui.waits(line);
+        ui.bone(rect(line.x, line.cy() - 4.0, 150.0, 9.0));
+    }
+    ui.text(&sub, line, ty::SMALL, 400, c.dim);
 
     let mut foot = a.cut_bottom(FOOT);
     a.cut_bottom(18.0);

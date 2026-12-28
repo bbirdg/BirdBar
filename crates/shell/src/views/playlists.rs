@@ -7,6 +7,8 @@ use smooth_core::i18n::tr;
 use smooth_core::music::{inside, Access, Item, Kind as Is, Place, Song};
 use smooth_core::{rect, Rect};
 
+/// How many rows stand in for songs that are still on their way.
+const WAITING: usize = 5;
 pub const ROW: f32 = 46.0;
 /// The line that opens them while nothing plays.
 pub const HEAD: f32 = 52.0;
@@ -65,15 +67,28 @@ pub fn rows(st: &State) -> usize {
         Place::Top => found(st, "").count(),
         Place::Folder(f) => found(st, f).count(),
         // Room for a word when there are none.
+        Place::Playlist(_) | Place::Queue if m.songs.is_none() && !m.failed => WAITING,
         Place::Playlist(_) | Place::Queue => m.songs.as_ref().map_or(1, |s| s.len().max(1)),
+    }
+}
+
+/// Rows until the first playlists or songs are there.
+fn first(ui: &mut Ui, mut a: Rect) {
+    ui.waits(a);
+    let mut n = 0;
+    while a.h >= ROW - 1.0 {
+        ui.bones(a.cut_top(ROW).inset(6.0, 0.0), 34.0, 1 + (ui.st.music.place != Place::Top) as usize, n);
+        n += 1;
     }
 }
 
 /// When there is nothing to list.
 pub fn empty(ui: &mut Ui, r: Rect) {
     let m = &ui.st.music;
+    if m.loading && !m.opening {
+        return first(ui, r);
+    }
     let (title, sub, open) = match m.access {
-        _ if m.loading && !m.opening => (tr("One moment"), "", None),
         _ if m.opening => (tr("Spotify is starting"), "", None),
         Access::Closed | Access::None => (tr("Spotify is closed"), tr("Open it to see your playlists"), Some(tr("Open Spotify"))),
         Access::SignedOut => (tr("Nobody is signed in to Spotify"), tr("Sign in there to see your playlists"), Some(tr("Open Spotify"))),
@@ -231,14 +246,15 @@ fn songs(ui: &mut Ui, mut a: Rect) {
     let word = match &st.music.songs {
         Some(s) if s.is_empty() => tr("Nothing here"),
         None if st.music.failed => tr("Spotify did not answer"),
-        None => tr("One moment"),
+        None => return first(ui, a.cut_top(WAITING as f32 * ROW)),
         Some(_) => "",
     };
     if !word.is_empty() {
         return ui.center(word, a.cut_top(ROW), ty::BODY, 400, c.faint);
     }
     let on = st.track.as_ref().filter(|t| from_spotify(&t.app));
-    let tint = music_color(st);
+    // Its own card has the same colour, and light glass leaves little between the two.
+    let tint = music_color(st).mix(c.text, if c.dark { 0.0 } else { 0.5 });
     for s in st.music.songs.iter().flatten() {
         let Song { uri, name, artist } = s;
         let r = a.cut_top(ROW);

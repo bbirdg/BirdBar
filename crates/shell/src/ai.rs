@@ -124,7 +124,9 @@ impl App {
         }
         self.dirty |= topic::AI;
         let link = self.link.clone();
-        os::util::thread("ai", move || link.send(Msg::Ai(s, os::ai::read(s))));
+        if !os::util::thread("ai", move || link.send(Msg::Ai(s, os::ai::read(s)))) {
+            self.link.send(Msg::Ai(s, Err(Trouble::Unreadable)));
+        }
     }
     /// See to whatever is due, and find out when something is due next.
     pub fn ai_tick(&mut self) {

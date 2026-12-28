@@ -33,6 +33,8 @@ pub mod g {
     pub const BELL: char = '\u{EA8F}';
     pub const CALENDAR: char = '\u{E787}';
     pub const ADD: char = '\u{E710}';
+    pub const REMOVE: char = '\u{E738}';
+    pub const CUT: char = '\u{E8C6}';
     pub const DELETE: char = '\u{E74D}';
     pub const PIN: char = '\u{E718}';
     pub const UNPIN: char = '\u{E77A}';
@@ -186,6 +188,10 @@ pub struct Out {
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
     pub thumbs: Vec<(isize, Rect)>,
+    /// Places that wait for their first content, with their radius.
+    pub shimmer: Vec<(Rect, f32)>,
+    /// What is only written there, for those who cannot see it.
+    pub said: Vec<(Rect, String)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// Text fields: where the text starts, how wide it is, its size.
@@ -206,8 +212,13 @@ impl Out {
         self.ring.iter_mut().for_each(|r| turn(&mut r.0));
         self.wave.iter_mut().for_each(|x| turn(&mut x.0));
         self.marquee.iter_mut().for_each(|m| turn(&mut m.0));
+        self.shimmer.iter_mut().for_each(|s| turn(&mut s.0));
+        self.said.iter_mut().for_each(|s| turn(&mut s.0));
     }
 }
+
+/// Between the cards and blocks of a panel, and between the words of a heading and the buttons next to them.
+pub const GAP: f32 = 10.0;
 
 pub struct Ui<'a, 'p> {
     pub p: &'a mut Painter<'p>,
@@ -307,7 +318,12 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.icon_spot(r, label, r.h / 2.0, act)
     }
     /// Keeps the panel open while other things are clicked.
-    pub fn pin(&mut self, r: Rect, w: &What) {
+    /// At the end of a heading, with room before it for whatever else is there.
+    pub fn pin(&mut self, head: &mut Rect, w: &What) {
+        self.pin_at(head.cut_right(28.0).center(28.0, 28.0), w);
+        head.cut_right(GAP);
+    }
+    pub fn pin_at(&mut self, r: Rect, w: &What) {
         let on = self.st.pin(w).is_some();
         if on {
             self.p.fill(r, r.h / 2.0, self.c.track);
@@ -479,7 +495,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             IconRef::Glyph(gl) => self.p.icon(*gl, r, r.h * 0.56, self.c.text),
             IconRef::App(k) | IconRef::File(k) => match self.st.icon(k) {
                 Some(b) => self.p.image_fit(&b, r, 1.0),
-                None => letter(self.p, &self.c, &self.st.app_name(k.strip_prefix(crate::icons::MARK).unwrap_or(k)), r),
+                None => letter(self.p, &self.c, &self.st.app_name(k.trim_start_matches(crate::icons::INK).trim_start_matches(crate::icons::MARK)), r),
             },
         }
     }
@@ -500,11 +516,43 @@ impl<'a, 'p> Ui<'a, 'p> {
             None => self.picture(&app, r),
         }
     }
-    pub fn empty(&self, r: Rect, glyph: char, title: &str, sub: &str) {
+    /// A place whose content is still on its way. Light passes over it.
+    pub fn bone(&mut self, r: Rect) {
+        let q = (r.h / 2.0).min(round::SMALL);
+        self.p.fill(r, q, self.c.track);
+        self.out.shimmer.push((r, q));
+    }
+    /// A row that is still on its way: a picture and a line, or two. `n` makes neighbours differ.
+    pub fn bones(&mut self, mut r: Rect, picture: f32, lines: usize, n: usize) {
+        self.bone(r.cut_left(picture).center(picture, picture));
+        r.cut_left(10.0);
+        let long = r.w * [0.52, 0.38, 0.46, 0.32][n % 4];
+        if lines == 1 {
+            return self.bone(rect(r.x, r.cy() - 5.0, long, 10.0));
+        }
+        self.bone(rect(r.x, r.cy() - 12.0, long, 10.0));
+        self.bone(rect(r.x, r.cy() + 5.0, long * 0.6, 8.0));
+    }
+    /// Tell those who cannot see it what is written there.
+    pub fn say(&mut self, r: Rect, words: String) {
+        self.out.said.push((r, words));
+    }
+    pub fn waits(&mut self, r: Rect) {
+        self.say(r, tr("Loading…").into());
+    }
+    /// A level from 0 to 1. Nothing is nothing, and little can still be seen.
+    pub fn meter(&self, r: Rect, v: f32, track: Color, fill: Color) {
+        self.p.fill(r, r.h / 2.0, track);
+        if v > 0.0 {
+            self.p.fill(rect(r.x, r.y, (r.w * v.min(1.0)).max(r.h), r.h), r.h / 2.0, fill);
+        }
+    }
+    pub fn empty(&mut self, r: Rect, glyph: char, title: &str, sub: &str) {
         let a = r.center(r.w - 40.0, 78.0);
         self.p.icon(glyph, rect(a.x, a.y, a.w, 26.0), 22.0, self.c.faint);
         self.center(title, rect(a.x, a.y + 32.0, a.w, 20.0), ty::BODY, 600, self.c.dim);
         self.center(sub, rect(a.x, a.y + 52.0, a.w, 18.0), ty::SMALL, 400, self.c.faint);
+        self.say(a, if sub.is_empty() { title.into() } else { format!("{title}. {sub}") });
     }
 }
 

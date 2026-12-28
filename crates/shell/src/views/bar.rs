@@ -472,7 +472,11 @@ fn widget(f: &mut Flow, st: &State, i: Island) {
                 }
                 f.sized(&percent(shown), "88%", ty::BODY, 600, load_text(&c, v));
             }
-            if !any {
+            if !any && st.unheard().next().is_some() {
+                f.add(28.0, |ui, r| ui.bone(r.center(24.0, 24.0)));
+                f.gap(6.0);
+                f.add(30.0, |ui, r| ui.bone(r.center(r.w, 10.0)));
+            } else if !any {
                 f.icon(g::BOLT, 15.0, c.dim);
                 f.gap(7.0);
                 f.text(tr("AI usage"), ty::SMALL, 400, c.dim);
@@ -492,7 +496,11 @@ fn widget(f: &mut Flow, st: &State, i: Island) {
                 }
                 f.sized(&percent(batteries::level(d)), "88%", ty::BODY, 600, batteries::ink(&c, d));
             }
-            if all.is_empty() {
+            if st.batteries.all.is_none() {
+                f.icon(g::BATTERY[10], 17.0, c.dim);
+                f.gap(7.0);
+                f.add(batteries::LEVEL + 30.0, |ui, r| ui.bone(r.center(r.w, 10.0)));
+            } else if all.is_empty() {
                 f.icon(g::BATTERY[10], 17.0, c.dim);
                 f.gap(7.0);
                 f.text(tr("Batteries"), ty::SMALL, 400, c.dim);

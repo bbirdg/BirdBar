@@ -18,7 +18,7 @@ const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
-/// Leaves the place of the icon empty.
+/// Leaves the place of the icon empty: it could be chosen, and is not.
 const NONE: char = '\0';
 
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
@@ -34,6 +34,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
     // A second click under the pointer lands on the question, not the action.
     let confirm = |question: String, glyph, label: &str, act| vec![i(QUESTION, &question, Act::None), None, bad(glyph, label, act), i(g::CLOSE, tr("Cancel"), Act::None)];
+    let update = || if st.update.newer().is_some() { i(g::DOWNLOAD, tr("Update BirdBar"), Act::Open(What::Update)) } else { i(g::REFRESH, tr("Check for updates"), Act::CheckForUpdates) };
     match m {
         Menu::PlaylistOrder => super::playlists::choices(st).into_iter().map(|(label, on, change)| i(if on { g::CHECK } else { NONE }, label, Act::Set(change))).collect(),
         Menu::SongOrder => {
@@ -121,9 +122,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if let Some(parts) = bar.group(a) {
                 for &part in parts {
                     let label = tr("Take out {}").replace("{}", super::settings::island_name(part));
-                    v.push(i(NONE, &label, Act::Set(Change::new(move |c| c.bar.take_out(part)))));
+                    v.push(i(g::REMOVE, &label, Act::Set(Change::new(move |c| c.bar.take_out(part)))));
                 }
-                v.push(i(NONE, tr("Split"), super::settings::split(a)));
+                v.push(i(g::CUT, tr("Split"), super::settings::split(a)));
             }
             if !v.is_empty() {
                 v.push(None);
@@ -131,14 +132,13 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(items(st, monitor, &Menu::Bar));
             v
         }
+        Menu::Icon => vec![i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))), update(), None, i(g::CLOSE, tr("Quit"), Act::Quit)],
         Menu::Bar => {
             let mut v = vec![];
-            if st.update.newer().is_some() {
-                v = vec![i(g::DOWNLOAD, tr("Update BirdBar"), Act::Open(What::Update)), None];
-            }
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+                update(),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),

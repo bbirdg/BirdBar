@@ -412,12 +412,14 @@ pub fn exact(secs: i64) -> String {
 }
 /// Only the largest unit, for how long ago something was: `8m`, `3h`, `2d`.
 pub fn rough(secs: i64) -> String {
-    if secs >= crate::date::DAY && current().head().rule == Rule::Arabic {
-        return plural((secs / crate::date::DAY) as u64, "day", "days");
-    }
     duration_units(crate::date::rough(secs))
 }
 fn duration_units(s: String) -> String {
+    // Days have more than one form there.
+    if let Some((days, rest)) = s.split_once('d').filter(|_| current().head().rule == Rule::Arabic) {
+        let days = plural(days.parse().unwrap_or(0), "day", "days");
+        return if rest.is_empty() { days } else { format!("{days} {}", duration_units(rest.trim().into())) };
+    }
     let units = &current().head().units;
     // A word stands apart from its number, a letter does not.
     let gap = if rtl() { " " } else { "" };

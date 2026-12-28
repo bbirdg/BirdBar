@@ -106,6 +106,32 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     rect(x, y, w, h)
 }
 
+/// A panel stays where it is, even if it is of another size by now.
+pub fn stay(st: &State, ctx: Ctx, place: Rect, s: (f32, f32)) -> Rect {
+    let x = (place.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
+    // From its edge on, which is as much as it had when it opened.
+    let bottom = st.cfg.bar.edge == Edge::Bottom;
+    let edge = if bottom { place.bottom().min(ctx.h - MARGIN) } else { place.y.max(MARGIN) };
+    let h = s.1.min(if bottom { edge - MARGIN } else { ctx.h - MARGIN - edge }).max(1.0);
+    rect(x, if bottom { edge - h } else { edge }, s.0, h)
+}
+
+/// Move the row so that one of it stays around `x`, whatever else came or went. Only as far as nobody leaves the screen.
+pub fn hold(row: &mut [(Island, Rect)], who: Island, x: f32, ctx: Ctx) {
+    let Some(now) = row.iter().find(|p| p.0 == who).map(|p| p.1.cx()) else { return };
+    let corner = |p: &(Island, Rect)| p.0 == Island::ShowDesktop && p.1.right() > ctx.w - MARGIN - 1.0;
+    let end = row.iter().filter(|p| corner(p)).map(|p| p.1.x - GAP).fold(ctx.w - MARGIN, f32::min);
+    let (from, to) = row.iter().filter(|p| !corner(p)).fold((f32::MAX, 0.0f32), |m, p| (m.0.min(p.1.x), m.1.max(p.1.right())));
+    let by = (x - now).min(end - to).max(MARGIN - from).round();
+    row.iter_mut().filter(|p| !corner(p)).for_each(|p| p.1.x += by);
+}
+
+/// The pill has something to say while a pinned panel has its place: it shows on the far side of that panel, or over the end of it.
+pub fn beyond(st: &State, ctx: Ctx, panel: Rect, s: (f32, f32)) -> Rect {
+    let y = if st.cfg.bar.edge == Edge::Bottom { panel.y - GAP - s.1 } else { panel.bottom() + GAP };
+    rect((panel.cx() - s.0 / 2.0).round(), y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
+}
+
 /// Where along the screen a panel goes that must not cover those in `taken`: as close as possible to where it wants to be.
 /// Without room for it, it lies there all the same.
 pub fn beside(taken: &[Rect], want: Rect, width: f32) -> f32 {
@@ -264,6 +290,40 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn a_pinned_panel_stays_and_the_pill_speaks_beyond_it() {
+        let (ctx, mut st) = screen(1920.0, 1080.0);
+        let place = rect(700.0, 8.0, 456.0, 700.0);
+        st.cfg.bar.edge = Edge::Top;
+        assert_eq!(stay(&st, ctx, place, (456.0, 700.0)), place);
+        assert_eq!(stay(&st, ctx, place, (456.0, 500.0)), rect(700.0, 8.0, 456.0, 500.0));
+        assert_eq!(stay(&st, ctx, rect(700.0, 70.0, 456.0, 600.0), (456.0, 1500.0)), rect(700.0, 70.0, 456.0, 1002.0), "never over the bar");
+        assert_eq!(beyond(&st, ctx, place, (200.0, 46.0)), rect(828.0, 716.0, 200.0, 46.0));
+        assert_eq!(beyond(&st, ctx, rect(700.0, 8.0, 456.0, 1060.0), (200.0, 46.0)).bottom(), ctx.h - MARGIN, "never off the screen");
+        st.cfg.bar.edge = Edge::Bottom;
+        let place = rect(700.0, 372.0, 456.0, 700.0);
+        assert_eq!(stay(&st, ctx, place, (456.0, 500.0)).bottom(), place.bottom());
+        assert_eq!(beyond(&st, ctx, place, (200.0, 46.0)).bottom(), place.y - GAP);
+    }
+    #[test]
+    fn the_row_moves_around_the_one_that_stays() {
+        let (ctx, _) = screen(1000.0, 800.0);
+        let row = [
+            (Island::Memory, rect(200.0, 0.0, 100.0, 40.0)),
+            (Island::Pill, rect(308.0, 0.0, 400.0, 40.0)),
+            (Island::Apps, rect(716.0, 0.0, 200.0, 40.0)),
+            (Island::ShowDesktop, rect(952.0, 0.0, 40.0, 40.0)),
+        ];
+        let at = |x: f32| {
+            let mut r = row;
+            hold(&mut r, Island::Pill, x, ctx);
+            r.map(|p| p.1.x)
+        };
+        assert_eq!(at(508.0), [200.0, 308.0, 716.0, 952.0]);
+        assert_eq!(at(488.0), [180.0, 288.0, 696.0, 952.0]);
+        assert_eq!(at(900.0), [228.0, 336.0, 744.0, 952.0], "up to the corner");
+        assert_eq!(at(0.0)[0], MARGIN);
     }
     #[test]
     fn pinned_panels_stand_next_to_each_other() {

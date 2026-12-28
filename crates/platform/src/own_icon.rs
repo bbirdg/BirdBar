@@ -1,10 +1,9 @@
 //! BirdBar's logo in the program, the Start menu and the notification area of Windows.
 //!
-//! The tray icon has a thread to itself: Explorer may take its time to answer, and an open menu holds up the thread it belongs to.
+//! The tray icon has a thread to itself: Explorer may take its time to answer.
 use crate::util::{hwnd, id};
 use crate::Post;
 use smooth_core::config::Logo;
-use smooth_core::i18n::{rtl, tr};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicIsize, AtomicU16, Ordering::Relaxed};
 use windows::core::*;
@@ -83,7 +82,8 @@ pub fn choose(logo: Logo) {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
     Settings,
-    Quit,
+    /// The menu is wanted, at this point of the desktop.
+    Menu(i32, i32),
 }
 
 const CALLBACK: u32 = WM_APP + 1;
@@ -105,7 +105,6 @@ pub fn start(post: Post<Choice>) {
         WINDOW.store(window.as_ref().map_or(0, |h| id(*h)), Relaxed);
         let _ = made.send(());
         let Ok(h) = window else { return };
-        dark_menus();
         show(h, false);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -176,46 +175,17 @@ unsafe fn show(h: HWND, changed: bool) {
     }
 }
 
-/// Without this the menu is white while Windows is dark. The function has a number instead of a name; without it nothing changes.
-unsafe fn dark_menus() {
-    const SET_PREFERRED_APP_MODE: usize = 135;
-    const ALLOW_DARK: i32 = 1;
-    unsafe {
-        let Ok(l) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else { return };
-        if let Some(f) = GetProcAddress(l, PCSTR(SET_PREFERRED_APP_MODE as _)) {
-            let set: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(f);
-            set(ALLOW_DARK);
-        }
-    }
-}
-
-unsafe fn menu(h: HWND, x: i32, y: i32) -> Option<Choice> {
-    unsafe {
-        let m = CreatePopupMenu().ok()?;
-        let _ = AppendMenuW(m, MF_STRING, 1, &HSTRING::from(tr("Settings")));
-        let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(m, MF_STRING, 2, &HSTRING::from(tr("Quit")));
-        let _ = SetMenuDefaultItem(m, 1, 0);
-        // Otherwise a click elsewhere does not close it.
-        let _ = SetForegroundWindow(h);
-        let way = if rtl() { TPM_LAYOUTRTL } else { Default::default() };
-        let chosen = TrackPopupMenuEx(m, (TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN | way).0, x, y, h, None);
-        let _ = DestroyMenu(m);
-        match chosen.0 {
-            1 => Some(Choice::Settings),
-            2 => Some(Choice::Quit),
-            _ => None,
-        }
-    }
-}
-
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match m {
             CALLBACK => {
                 let choice = match l.0 as u32 & 0xffff {
                     NIN_SELECT | NIN_KEYSELECT => Some(Choice::Settings),
-                    WM_CONTEXTMENU => menu(h, w.0 as i16 as i32, (w.0 >> 16) as i16 as i32),
+                    WM_CONTEXTMENU => {
+                        // We may only take the keyboard as long as the click counts as ours.
+                        let _ = SetForegroundWindow(h);
+                        Some(Choice::Menu(w.0 as i16 as i32, (w.0 >> 16) as i16 as i32))
+                    }
                     _ => None,
                 };
                 if let Some(c) = choice {

@@ -7,8 +7,10 @@ use std::time::Duration;
 
 const SHORT: u8 = 0x10;
 const LONG: u8 = 0x11;
-/// G HUB and others ask as well, and everybody hears every answer.
-const MARK: u8 = 0x0B;
+/// G HUB and others ask as well, and everybody hears every answer. While a device is met, each question has another one of these, or a late answer
+/// to one could pass for the answer to the next.
+const MARK: u8 = 0x08;
+const MARKS: u8 = 8;
 /// Not behind a receiver: the device itself, or the receiver.
 const SELF: u8 = 0xFF;
 /// The devices a receiver can have.
@@ -73,6 +75,8 @@ enum Gauge {
 struct Known {
     device: Device,
     gauge: Gauge,
+    /// Where it keeps the number that tells it from others, and that number.
+    unit: Option<(u8, [u8; 4])>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Reading {
@@ -123,9 +127,14 @@ impl Link {
     /// `None`: nobody has said anything.
     fn slot(&mut self, wire: &mut impl Wire, key: &str, n: u8) -> Option<Option<Device>> {
         if let Some(Some(k)) = self.slots.get_mut(&n) {
-            match k.gauge.read(wire, n) {
+            // Another device may have been paired in its place, and answer the same question.
+            let reading = match (k.gauge.read(wire, n), k.unit) {
+                (Reading::Level(..), Some((f, unit))) if yes(insist(wire, &call(n, f, 0, &[]))).is_some_and(|b| b[1..5] != unit) => Reading::Stranger,
+                (r, _) => r,
+            };
+            match reading {
                 Reading::Level(level, power) => (k.device.level, k.device.power, k.device.asleep) = (level, power, false),
-                Reading::Nothing => (k.device.power, k.device.asleep) = (Power::Battery, true),
+                Reading::Nothing => k.device.asleep = true,
                 Reading::Stranger => {
                     self.slots.remove(&n);
                 }
@@ -135,6 +144,8 @@ impl Link {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(e) => e.insert(match meet(wire, key, n) {
                 Meeting::Met(k) => Some(k),
+                // Whatever is wireless has one; maybe it could not be asked.
+                Meeting::NoBattery if n != SELF => return Some(None),
                 Meeting::NoBattery => None,
                 Meeting::Nobody => return Some(None),
                 Meeting::Silence => return None,
@@ -187,7 +198,7 @@ fn meet(wire: &mut impl Wire, key: &str, n: u8) -> Meeting {
     };
     let mut device = Device { id: format!("{key}:{n}"), ..Default::default() };
     // Whoever falls asleep in the middle is met again the next time, or it would keep half a name.
-    let mut calls = Calls { wire, n, lost: false };
+    let mut calls = Calls { wire, n, lost: false, asked: 0 };
     let gauges = if old {
         vec![Gauge::Percent, Gauge::Steps]
     } else {
@@ -197,10 +208,11 @@ fn meet(wire: &mut impl Wire, key: &str, n: u8) -> Meeting {
     if gauges.is_empty() {
         return if calls.lost { Meeting::Nobody } else { Meeting::NoBattery };
     }
+    let mut unit = None;
     if old {
         introduce_old(calls.wire, n, &mut device);
     } else {
-        introduce(&mut calls, &mut device);
+        unit = introduce(&mut calls, &mut device);
     }
     if calls.lost {
         return Meeting::Nobody;
@@ -214,7 +226,7 @@ fn meet(wire: &mut impl Wire, key: &str, n: u8) -> Meeting {
     if device.name.is_empty() {
         device.name = "Logitech".into();
     }
-    Meeting::Met(Known { device, gauge })
+    Meeting::Met(Known { device, gauge, unit })
 }
 
 /// Questions to a device that has features.
@@ -223,13 +235,17 @@ struct Calls<'a, W> {
     n: u8,
     /// It has stopped answering.
     lost: bool,
+    asked: u8,
 }
 impl<W: Wire> Calls<'_, W> {
     fn ask(&mut self, feature: u8, function: u8, with: &[u8]) -> Option<[u8; 16]> {
         if self.lost {
             return None;
         }
-        let a = insist(self.wire, &call(self.n, feature, function, with));
+        let mut q = call(self.n, feature, function, with);
+        self.asked = (self.asked + 1) % MARKS;
+        q[3] += self.asked;
+        let a = insist(self.wire, &q);
         self.lost = matches!(a, Answer::Silence | Answer::Old(_));
         yes(a)
     }
@@ -240,7 +256,7 @@ impl<W: Wire> Calls<'_, W> {
 }
 
 /// Its name, what it is, and what tells it from another one of its kind.
-fn introduce(calls: &mut Calls<impl Wire>, d: &mut Device) {
+fn introduce(calls: &mut Calls<impl Wire>, d: &mut Device) -> Option<(u8, [u8; 4])> {
     if let Some(f) = calls.place(0x0005) {
         let length = calls.ask(f, 0, &[]).map_or(0, |b| b[0] as usize);
         let mut name = vec![];
@@ -257,11 +273,10 @@ fn introduce(calls: &mut Calls<impl Wire>, d: &mut Device) {
             _ => Kind::Other,
         };
     }
-    if let Some(f) = calls.place(0x0003) {
-        if let Some(unit) = calls.ask(f, 0, &[]).map(|b| [b[1], b[2], b[3], b[4]]).filter(|u| *u != [0; 4]) {
-            d.id = format!("logitech:{:08x}", u32::from_be_bytes(unit));
-        }
-    }
+    let f = calls.place(0x0003)?;
+    let unit = calls.ask(f, 0, &[]).map(|b| [b[1], b[2], b[3], b[4]]).filter(|u| *u != [0; 4])?;
+    d.id = format!("logitech:{:08x}", u32::from_be_bytes(unit));
+    Some((f, unit))
 }
 /// Old devices leave that to their receiver.
 fn introduce_old(wire: &mut impl Wire, n: u8, d: &mut Device) {
@@ -323,7 +338,14 @@ impl Gauge {
             }
             // The dongle answers for a headset that is off, without the lowest bit.
             Gauge::Measured(_) if volts > 0 && b[2] & 1 != 0 => (curve(volts, &HEADSET), if b[2] & 2 != 0 { Power::Charging } else { Power::Battery }),
-            Gauge::Percent if (1..=100).contains(&b[0]) => (b[0], old_charge(b[2])),
+            Gauge::Percent if (1..=100).contains(&b[0]) => {
+                let power = match b[2] >> 4 {
+                    5 => Power::Charging,
+                    9 => Power::Full,
+                    _ => Power::Battery,
+                };
+                (b[0], power)
+            }
             Gauge::Steps if (1..=7).contains(&b[0]) => ([5, 10, 20, 35, 50, 75, 100][b[0] as usize - 1], old_charge(b[1])),
             _ => return None,
         })
@@ -425,9 +447,9 @@ mod tests {
         w.asked = 0;
         w.slots.get_mut(&1).unwrap().battery = Some((0x1004, [35, 4, 1]));
         assert_eq!(l.read(&mut w, "a"), [Device { level: 35, power: Power::Charging, ..d.clone() }]);
-        assert_eq!(w.asked, 6);
+        assert_eq!(w.asked, 7);
         w.slots.get_mut(&1).unwrap().asleep = true;
-        assert_eq!(l.read(&mut w, "a"), [Device { level: 35, asleep: true, ..d }], "the last level stays");
+        assert_eq!(l.read(&mut w, "a"), [Device { level: 35, power: Power::Charging, asleep: true, ..d }], "what it told last stays");
     }
     #[test]
     fn one_lost_answer_is_no_sleep() {
@@ -502,6 +524,9 @@ mod tests {
         let mut w = Fake { receiver: true, slots: [(1, mouse())].into(), ..Default::default() };
         let mut l = Link::default();
         l.read(&mut w, "a");
+        // One that answers just like it.
+        w.slots.insert(1, Toy { name: "G703", unit: [9; 4], ..mouse() });
+        assert_eq!(l.read(&mut w, "a")[0].name, "G703");
         // The old place of the battery means nothing to it.
         struct Moved(Fake, bool);
         impl Wire for Moved {
@@ -525,13 +550,13 @@ mod tests {
             r[..head.len()].copy_from_slice(head);
             r
         };
-        assert!(matches!(answer(&q, &report(&[LONG, 1, 6, 0x1B, 36])), Some(Answer::Yes(b)) if b[0] == 36));
+        assert!(matches!(answer(&q, &report(&[LONG, 1, 6, 0x18, 36])), Some(Answer::Yes(b)) if b[0] == 36));
         // Somebody else's, another device's, and news nobody asked for.
-        for other in [[LONG, 1, 6, 0x1D], [LONG, 2, 6, 0x1B], [LONG, 1, 6, 0x00], [0x20, 1, 6, 0x1B]] {
+        for other in [[LONG, 1, 6, 0x1D], [LONG, 2, 6, 0x18], [LONG, 1, 6, 0x00], [0x20, 1, 6, 0x18]] {
             assert_eq!(answer(&q, &report(&other)), None);
         }
-        assert_eq!(answer(&q, &report(&[LONG, 1, 0xFF, 6, 0x1B, 7])), Some(Answer::No));
-        assert_eq!(answer(&q, &[SHORT, 1, 0x8F, 6, 0x1B, 9, 0]), Some(Answer::Old(9)));
+        assert_eq!(answer(&q, &report(&[LONG, 1, 0xFF, 6, 0x18, 7])), Some(Answer::No));
+        assert_eq!(answer(&q, &[SHORT, 1, 0x8F, 6, 0x18, 9, 0]), Some(Answer::Old(9)));
         assert_eq!(answer(&q, &[SHORT, 1]), None);
     }
     #[test]
@@ -557,6 +582,8 @@ mod tests {
             (Gauge::Measured(3), volts(3815, 3), Some((40, Power::Charging))),
             (Gauge::Measured(3), volts(3815, 0), None),
             (Gauge::Percent, [70, 0, 0x30], Some((70, Power::Battery))),
+            (Gauge::Percent, [10, 0, 0x50], Some((10, Power::Charging))),
+            (Gauge::Percent, [100, 0, 0x90], Some((100, Power::Full))),
             (Gauge::Steps, [3, 0x21, 0], Some((20, Power::Charging))),
             (Gauge::Steps, [0, 0, 0], None),
         ] {

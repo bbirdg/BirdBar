@@ -12,7 +12,7 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
-const TABS: f32 = 36.0 + 10.0 + LIST + 10.0;
+const TABS: f32 = 36.0 + GAP + LIST + GAP;
 
 pub(super) fn whole_day(st: &State) -> bool {
     st.cfg.home.calendar && st.whole_day && !playlists::open(st)
@@ -49,10 +49,10 @@ fn base_height(st: &State) -> f32 {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if let Some(p) = player_head(st) {
-        y += p + 10.0;
+        y += p + GAP;
     }
     if h.timer {
-        y += 52.0 + 10.0;
+        y += 52.0 + GAP;
     }
     if h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + 8.0 + 40.0 + PAD;
@@ -88,8 +88,7 @@ pub fn draw(ui: &mut Ui) {
     a.cut_top(12.0);
     let set = head.cut_right(36.0);
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
-    ui.pin(head.cut_right(32.0).center(30.0, 30.0), &What::Home);
-    head.cut_right(4.0);
+    ui.pin(&mut head, &What::Home);
     if let Some(r) = st.update.newer() {
         let b = head.cut_right(36.0).center(30.0, 30.0);
         ui.p.fill(b, 15.0, c.accent.alpha(0.18));
@@ -106,11 +105,11 @@ pub fn draw(ui: &mut Ui) {
 
     if let Some(p) = player_height(st, ui.p.area().h) {
         player(ui, a.cut_top(p));
-        a.cut_top(10.0);
+        a.cut_top(GAP);
     }
     if h.timer {
         timer(ui, a.cut_top(52.0));
-        a.cut_top(10.0);
+        a.cut_top(GAP);
     }
     if let Some(on) = tab(st, ui.ctx) {
         let items: Vec<_> = tabs(st)
@@ -125,7 +124,7 @@ pub fn draw(ui: &mut Ui) {
             })
             .collect();
         ui.segments(a.cut_top(36.0), &items);
-        a.cut_top(10.0);
+        a.cut_top(GAP);
         // In week view the tabs stay reachable. Give the agenda room for at least one row.
         let alerts = if on == Tab::Notes { super::pc_alerts::height(st, ui.p.shared(), a.w) } else { 0.0 };
         let height = if on == Tab::Notes { notification_height(st, alerts) } else { LIST };

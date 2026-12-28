@@ -3,7 +3,7 @@
 use crate::helper;
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
-use crate::overlay::{button_of, in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{button_of, grows_from, in_the_middle, panel_owner, Hold, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -79,6 +79,8 @@ pub enum Tick {
     Update,
     /// The batteries of wireless devices.
     Batteries,
+    /// A Refresh that was over at once has been seen.
+    Refreshed,
     /// Is something wrong with the computer itself?
     Checks,
     /// Are its drives too warm?
@@ -152,7 +154,7 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
     pub stats: Sender<os::stats::Ask>,
-    pub batteries: Sender<()>,
+    pub batteries: Sender<u64>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -234,6 +236,7 @@ pub struct App {
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     pub game: bool,
+    pub popup: Option<crate::popup::Popup>,
     visible: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
@@ -286,6 +289,10 @@ pub fn file(name: &str) -> PathBuf {
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
 }
+
+/// How long Refresh says at least that it works.
+const SEEN: Duration = Duration::from_millis(600);
+const REFRESH: u32 = topic::AI | topic::BATTERIES | topic::NET;
 
 impl App {
     pub fn new(run: Run) -> Result<App> {
@@ -364,6 +371,7 @@ impl App {
             tapping: false,
             revealed: None,
             game: false,
+            popup: None,
             visible: true,
             listening: None,
             used: (String::new(), util::now()),
@@ -516,6 +524,7 @@ impl App {
     }
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        self.answered();
         if !self.showing(&What::Home) {
             self.reset_player();
         }
@@ -559,7 +568,8 @@ impl App {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         }
-        self.timers.iter().map(|t| t.1).chain(next).min()
+        let menu = self.popup_tick(now);
+        self.timers.iter().map(|t| t.1).chain(next).chain(menu).min()
     }
 
     fn refresh(&mut self, dirty: u32) {
@@ -827,7 +837,6 @@ impl App {
                 if !urls.is_empty() {
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
-                self.st.calendar_loaded.clear();
                 if !jobs::calendars(&self.link, urls) {
                     self.st.calendar_loaded.resize(self.st.cfg.feeds.calendars.len(), false);
                 }
@@ -862,9 +871,10 @@ impl App {
                 }
             }
             Tick::Ai => self.ai_tick(),
-            Tick::Batteries => {
-                let _ = self.to.batteries.send(());
-            }
+            // The next look at everything sees to it.
+            Tick::Refreshed => {}
+            Tick::Batteries if self.battery_pace().is_some() => self.wish_for_batteries(),
+            Tick::Batteries => {}
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
@@ -931,6 +941,7 @@ impl App {
     // What the system says.
 
     fn event(&mut self, e: Ev) {
+        let Some(e) = self.popup_event(e) else { return };
         match e {
             Ev::Active(h, on) => {
                 if !self.screens.iter().any(|s| s.input == h) {
@@ -1032,17 +1043,7 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
-            Ev::Call(Call::Show) => {
-                if self.screens.is_empty() {
-                    // The other screens are gone. Whoever starts the program now wants to see it, until one of them is back.
-                    self.called = self.st.cfg.bar.screens == Screens::Others;
-                    self.start_over();
-                    if !self.screens.is_empty() {
-                        self.take_over();
-                    }
-                }
-                self.open(What::Settings(Page::General), None, None)
-            }
+            Ev::Call(Call::Show) => self.bring_up(What::Settings(Page::General)),
             Ev::Drop(h, at, files, text) => self.dropped(h, at, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -1285,14 +1286,12 @@ impl App {
                 st.top = top;
                 self.dirty |= topic::STATS;
             }
-            Msg::Batteries(all) => self.batteries(all),
+            Msg::Batteries((wish, all)) => self.batteries(wish, all),
             Msg::Checked(scope, found) => self.checked(scope, &found),
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
-            Msg::OwnIcon(c) => win::push(Ev::Call(match c {
-                Choice::Settings => Call::Show,
-                Choice::Quit => Call::Quit,
-            })),
+            Msg::OwnIcon(Choice::Settings) => self.bring_up(What::Settings(Page::General)),
+            Msg::OwnIcon(Choice::Menu(x, y)) => self.icon_menu(x, y),
             Msg::Taken(yes) => self.taken(yes),
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::SkippedCover(k) => {
@@ -1468,13 +1467,15 @@ impl App {
         self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
     }
     pub fn restyle(&mut self) {
-        let solid = self.solid();
-        let use_wall = self.wallpaper_glass();
-        for s in &mut self.screens {
-            let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
-            let _ = s.restyle(&self.st, self.motion, solid, wall);
-        }
+        let mut screens = std::mem::take(&mut self.screens);
+        screens.iter_mut().for_each(|s| self.dress(s));
+        self.screens = screens;
         self.dirty = topic::ALL;
+    }
+    /// Give a screen the glass that was chosen.
+    pub fn dress(&self, s: &mut Overlay) {
+        let wall = self.walls.get(&s.m.id).filter(|_| self.wallpaper_glass());
+        let _ = s.restyle(&self.st, self.motion, self.solid(), wall);
     }
     pub fn wallpaper(&self) {
         let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
@@ -1564,7 +1565,7 @@ impl App {
             // Pinned panels follow when their screen is gone.
             let ids: Vec<_> = self.screens.iter().map(|s| s.m.id).collect();
             if let Some(first) = ids.first() {
-                self.st.pinned.iter_mut().filter(|p| !ids.contains(&p.monitor)).for_each(|p| p.monitor = *first);
+                self.st.pinned.iter_mut().filter(|p| !ids.contains(&p.monitor)).for_each(|p| (p.monitor, p.hold) = (*first, Hold::Free));
             }
             for w in self.st.pinned.iter().map(|p| p.what.clone()).collect::<Vec<_>>() {
                 self.resume(&w);
@@ -1962,6 +1963,18 @@ impl App {
         self.screens.iter_mut().find(|s| s.m.id == id)
     }
 
+    /// Open something from outside the bar.
+    pub fn bring_up(&mut self, what: What) {
+        if self.screens.is_empty() {
+            // The other screens are gone. Whoever calls the program now wants to see it, until one of them is back.
+            self.called = self.st.cfg.bar.screens == Screens::Others;
+            self.start_over();
+            if !self.screens.is_empty() {
+                self.take_over();
+            }
+        }
+        self.open(what, None, None)
+    }
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         self.clear_tray_menu();
@@ -1983,21 +1996,26 @@ impl App {
             }
             self.before = before;
             let at = if p.monitor == monitor { k } else { self.st.pinned.len() };
+            if p.monitor != monitor {
+                p.hold = Hold::Free;
+            }
             (p.what, p.monitor) = (what.clone(), monitor);
             self.st.pinned.insert(at, p);
             self.prepare(&what);
             self.dirty |= topic::VIEW;
             return;
         }
-        let island = button_of(&self.st, &what);
+        // Next to a pinned panel it floats, even if it usually grows out of the bar.
+        let floats = panel_owner(&what).is_some() && grows_from(&self.st, &Panel::new(what.clone(), monitor, Rect::default())).is_none();
+        let island = if floats && what == What::Start { Island::Apps } else { button_of(&self.st, &what) };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
+            if !floats {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
+            let Some(bar) = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill))) else { return s.island(island) };
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -2006,7 +2024,7 @@ impl App {
             self.st.drafts.remove(&Field::Settings);
         }
         let was = std::mem::take(&mut self.soft);
-        self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.shown.panel = Some(Panel::new(what.clone(), monitor, from.unwrap_or_default()));
         self.on_pin = None;
         self.make_way();
         self.passing = None;
@@ -2047,7 +2065,7 @@ impl App {
         if let What::Joined(i) = what {
             self.prepare_group(i);
         }
-        self.shown.panel = Some(Panel { what, monitor, from });
+        self.shown.panel = Some(Panel::new(what, monitor, from));
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
@@ -2188,7 +2206,10 @@ impl App {
             if let Some(k) = self.st.pinned.iter().position(|p| self.st.pin_no(&p.what) == Some(no)) {
                 self.unpin(k);
             }
-        } else if let Some(p) = self.shown.panel.take_if(|p| self.st.pin_no(&p.what).is_some()) {
+        } else if let Some(mut p) = self.shown.panel.take_if(|p| self.st.pin_no(&p.what).is_some()) {
+            let grows = grows_from(&self.st, &p).map(Slot::Bar);
+            let place = |s: &Overlay| Some(if let Some(i) = grows { Hold::Island(s.surface(i)?.rect) } else { Hold::At(s.surface(Slot::Pop)?.rect) });
+            p.hold = self.screen(p.monitor).and_then(place).unwrap_or_default();
             self.commit_field();
             self.set_field(None);
             self.focus = None;
@@ -2242,7 +2263,7 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
-        self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
+        self.shown.menu = Some(Panel::new(what, monitor, rect(x, y, 0.0, 0.0)));
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
             if let Some(h) = self.screen_mut(monitor).map(|s| s.show_input()) {
@@ -2406,9 +2427,32 @@ impl App {
             self.checking = request_check(self.checking, scope, || jobs::checks(&self.link, scope, by));
         }
     }
+    /// Somebody has pressed Refresh.
+    pub fn press_refresh(&mut self, what: Asked) {
+        self.st.asked[what as usize] = Some(Instant::now());
+        self.dirty |= REFRESH;
+        self.later(Tick::Refreshed, SEEN.as_millis() as u64);
+    }
+    /// It is over when the answer is here, but not before anybody could see that something happened.
+    fn answered(&mut self) {
+        for what in Asked::ALL {
+            if self.st.asked[what as usize].is_some_and(|since| since.elapsed() >= SEEN) && !self.st.waits(what) {
+                self.st.asked[what as usize] = None;
+                self.dirty |= REFRESH;
+            }
+        }
+    }
     pub fn look_at_batteries(&mut self) {
-        self.st.batteries.busy = self.to.batteries.send(()).is_ok();
+        self.wish_for_batteries();
         self.dirty |= topic::BATTERIES;
+    }
+    fn wish_for_batteries(&mut self) {
+        let wish = self.st.batteries.wished + 1;
+        self.st.batteries.wished = wish;
+        if self.to.batteries.send(wish).is_err() {
+            // Nobody is there to look.
+            self.batteries(wish, vec![]);
+        }
     }
     /// How often to look at them, in milliseconds. Nobody disturbs devices during a game.
     fn battery_pace(&self) -> Option<u64> {
@@ -2422,12 +2466,12 @@ impl App {
             self.st.cfg.pc_alerts.batteries.then_some(10 * 60_000)
         }
     }
-    fn batteries(&mut self, all: Vec<Device>) {
+    fn batteries(&mut self, wish: u64, all: Vec<Device>) {
         self.dirty |= topic::BATTERIES;
         let cfg = &self.st.cfg;
         let wanted = |d: &&Device| cfg.pc_alerts.batteries && !cfg.bar.hidden_batteries.contains(&d.id);
         let found = Found { batteries: all.iter().filter(wanted).cloned().collect(), ..Default::default() };
-        self.st.batteries = Batteries { all: Some(all), busy: false };
+        (self.st.batteries.all, self.st.batteries.answered) = (Some(all), wish);
         self.judge(Scope::Batteries, &found);
     }
     fn checked(&mut self, scope: Scope, found: &Found) {
@@ -2724,7 +2768,7 @@ impl App {
         let other_figures = was.bar.order != now.bar.order || was.bar.disk != now.bar.disk || was.bar.temperatures != now.bar.temperatures;
         let batteries = |c: &Config| (c.bar.order.contains(&Island::Batteries), c.bar.hidden_batteries.clone(), c.pc_alerts.batteries);
         if batteries(&was) != batteries(&now) {
-            let _ = self.to.batteries.send(());
+            self.later(Tick::Batteries, 0);
         }
         if other_figures || was.bar.joined != now.bar.joined {
             self.st.hidden_widths.clear();
@@ -2823,7 +2867,7 @@ pub fn start(run: Run) -> Result<()> {
 }
 
 fn free_pill(st: &State, panel: Option<&Panel>, mut screens: impl Iterator<Item = isize>) -> bool {
-    let taken = panel.filter(|p| crate::overlay::grows_from(st, &p.what) == Some(Island::Pill));
+    let taken = panel.filter(|p| grows_from(st, p) == Some(Island::Pill));
     screens.any(|id| taken.is_none_or(|p| p.monitor != id))
 }
 
@@ -2848,7 +2892,7 @@ mod tests {
         let look = util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         st.cfg.bar.floating_panels = false;
-        let home = Panel { what: What::Home, monitor: 1, from: Rect::default() };
+        let home = Panel::new(What::Home, 1, Rect::default());
         assert!(!free_pill(&st, None, [].into_iter()));
         assert!(!free_pill(&st, Some(&home), [1].into_iter()));
         assert!(free_pill(&st, Some(&home), [1, 2].into_iter()));

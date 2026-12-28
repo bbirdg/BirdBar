@@ -41,6 +41,8 @@ struct Node {
     parent: usize,
     name: String,
     role: Option<Role>,
+    /// Only something to read.
+    words: bool,
     /// In pixels of the window.
     r: Rect,
     value: f32,
@@ -106,14 +108,15 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
 
 /// Copy what is shown now.
 pub fn publish(a: &App) {
-    let all = a.screens.iter().map(|s| {
+    let popup = a.popup.as_ref();
+    let all = a.screens.iter().chain(popup.map(|p| &p.glass)).map(|s| {
         let mut out = Snap { origin: (s.m.x, s.m.y), ..Default::default() };
         let slots = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().chain(s.pins()).chain(s.bar.iter().map(|b| Slot::Bar(b.0)));
         for slot in slots {
             let Some(f) = s.surface(slot).filter(|_| !matches!(slot, Slot::Bar(i) if !s.side.shows(i))) else { continue };
             let group = surface_no(slot) << 20 | GROUP;
             let px = |r: Rect| crate::surface::px(r, s.scale);
-            let node = Node { id: group, parent: 0, name: crate::views::title(&a.st, &f.what), role: None, r: px(f.rect), value: 0.0, text: None, secret: false, hidden: false };
+            let node = Node { id: group, parent: 0, name: crate::views::title(&a.st, &f.what), role: None, words: false, r: px(f.rect), value: 0.0, text: None, secret: false, hidden: false };
             out.nodes.push(node.clone());
             for p in f.page.order() {
                 let (Some(spot), Some(r)) = (f.page.spot(p), f.page.place(p)) else { continue };
@@ -131,6 +134,7 @@ pub fn publish(a: &App) {
                     parent: group,
                     name: if spot.detail.is_empty() { spot.label.clone() } else { format!("{}, {}", spot.label, spot.detail) },
                     role: Some(spot.role),
+                    words: false,
                     r: px(r.offset(f.rect.x, f.rect.y)),
                     value: spot.value,
                     text: field.map(|x| if x.secret() { String::new() } else { a.st.draft(x).to_string() }),
@@ -138,8 +142,14 @@ pub fn publish(a: &App) {
                     hidden,
                 });
             }
+            for (p, r, text) in f.page.said() {
+                let hidden = matches!(p, Place::Body(_)) && !f.page.in_view(r);
+                let r = px(r.offset(f.rect.x, f.rect.y));
+                out.nodes.push(Node { id: encode(slot, p), parent: group, name: text.into(), role: None, words: true, r, value: 0.0, text: None, secret: false, hidden });
+            }
         }
-        if let Some((_, slot, p)) = a.focus.filter(|f| f.0 == s.input) {
+        let own = popup.filter(|p| p.glass.input == s.input).and_then(|p| Some((Slot::Menu, p.focus?)));
+        if let Some((slot, p)) = own.or(a.focus.filter(|f| f.0 == s.input).map(|f| (f.1, f.2))) {
             out.focus = encode(slot, p);
         }
         (s.input, Rc::new(out))
@@ -176,7 +186,8 @@ fn listening() -> bool {
 }
 /// The keyboard is somewhere else now.
 pub fn focused(a: &App) {
-    let Some((win, slot, p)) = a.focus else { return };
+    let own = a.popup.as_ref().and_then(|p| Some((p.glass.input, Slot::Menu, p.focus?)));
+    let Some((win, slot, p)) = own.or(a.focus) else { return };
     if listening() {
         publish(a);
         let it: IRawElementProviderSimple = Item { win, id: encode(slot, p) }.into();
@@ -326,6 +337,7 @@ impl IRawElementProviderSimple_Impl for Item_Impl {
             UIA_NamePropertyId => VARIANT::from(n.name.as_str()),
             UIA_ControlTypePropertyId => VARIANT::from(
                 match n.role {
+                    None if n.words => UIA_TextControlTypeId,
                     None => UIA_GroupControlTypeId,
                     Some(Role::Button) => UIA_ButtonControlTypeId,
                     Some(Role::Toggle(_)) => UIA_CheckBoxControlTypeId,

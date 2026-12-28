@@ -62,6 +62,8 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
+    /// Of our icon next to the clock of Windows.
+    Icon,
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     ConfirmSession(Session),
@@ -269,6 +271,8 @@ pub enum Act {
     Autostart(bool),
     /// Ask for a new version now.
     LookForUpdate,
+    /// The same, and show what comes of it.
+    CheckForUpdates,
     Update,
     /// Ask the AI services again.
     AiRefresh,
@@ -412,13 +416,25 @@ pub struct Music {
     pub opening: bool,
 }
 
+/// What somebody has pressed Refresh for. Whatever is refreshed by itself does so quietly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Ai,
+    Batteries,
+    Wifi,
+}
+impl Asked {
+    pub const ALL: [Asked; 3] = [Asked::Ai, Asked::Batteries, Asked::Wifi];
+}
+
 /// The batteries of wireless devices.
 #[derive(Clone, Debug, Default)]
 pub struct Batteries {
     /// `None` until the first look.
     pub all: Option<Vec<smooth_core::batteries::Device>>,
-    /// Somebody waits for a look.
-    pub busy: bool,
+    /// The last wish for a look, and the last one that was answered.
+    pub wished: u64,
+    pub answered: u64,
 }
 
 /// The helper that reads the temperature of the processor.
@@ -495,6 +511,8 @@ pub struct State {
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
     pub batteries: Batteries,
+    /// Since when, by `Asked`.
+    pub asked: [Option<Instant>; 3],
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -610,6 +628,7 @@ impl State {
             net: Default::default(),
             battery: None,
             batteries: Default::default(),
+            asked: [None; 3],
             screens: vec![],
             mode: None,
             plans: vec![],
@@ -706,6 +725,21 @@ impl State {
     pub fn logo(&self, logo: Logo) -> Option<Rc<Bitmap>> {
         self.logos[logo as usize].get_or_init(|| os::own_icon::picture(logo).map(|i| Bitmap::new(i.w, i.h, i.bgra))).clone()
     }
+    /// AI services that have not said anything yet.
+    pub fn unheard(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.ai.readings.iter().filter(|(_, r)| r.busy && r.plans.is_empty() && r.trouble.is_none()).map(|(s, _)| s.name())
+    }
+    pub fn refreshing(&self, what: Asked) -> bool {
+        self.asked[what as usize].is_some()
+    }
+    /// Whether an answer is still on its way.
+    pub fn waits(&self, what: Asked) -> bool {
+        match what {
+            Asked::Ai => self.ai.readings.values().any(|r| r.busy),
+            Asked::Batteries => self.batteries.answered < self.batteries.wished,
+            Asked::Wifi => self.net.scanning,
+        }
+    }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
         if self.own_icons.iter().any(|id| id.eq_ignore_ascii_case(key)) {
@@ -731,10 +765,12 @@ impl State {
     pub fn ai_icon(&self, maker: &str) -> Option<IconRef> {
         let id = smooth_core::usage::app(maker, self.apps.iter().map(|a| (a.id.as_str(), a.name.as_str())))?;
         // Claude is known by the mark alone.
-        Some(IconRef::App(if maker == smooth_core::usage::Service::Claude.name() { format!("{}{id}", crate::icons::MARK) } else { id.into() }))
+        let key = if maker == smooth_core::usage::Service::Claude.name() { format!("{}{id}", crate::icons::MARK) } else { id.into() };
+        Some(IconRef::App(if self.pal.dark { key } else { format!("{}{key}", crate::icons::INK) }))
     }
     pub fn app_name(&self, id: &str) -> String {
-        if let Some(a) = self.app(id) {
+        // What makes a sound goes by its path.
+        if let Some(a) = self.app(id).or_else(|| self.apps.iter().find(|a| !a.target.is_empty() && a.target.eq_ignore_ascii_case(id))) {
             return a.name.clone();
         }
         self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
@@ -885,7 +921,7 @@ mod tests {
         assert_eq!(st.pin_no(&What::Quick(Quick::Main)), st.pin_no(&What::Quick(Quick::Wifi)));
         assert_ne!(st.pin_no(&What::Widget(cpu)), st.pin_no(&What::Widget(gpu)));
         assert_eq!([What::Start, What::Clips, What::Switcher, What::Settings(Page::Bar), What::Widget(Island::Apps)].map(|w| st.pin_no(&w)), [None; 5]);
-        st.pinned = [What::Quick(Quick::Wifi), What::Widget(gpu)].map(|what| crate::overlay::Panel { what, monitor: 1, from: Default::default() }).into();
+        st.pinned = [What::Quick(Quick::Wifi), What::Widget(gpu)].map(|what| crate::overlay::Panel::new(what, 1, Default::default())).into();
         assert_eq!([What::Quick(Quick::Main), What::Widget(gpu), What::Widget(cpu), What::Home].map(|w| st.pin(&w)), [Some(0), Some(1), None, None]);
         st.cfg.bar.order = vec![cpu, gpu];
         st.cfg.bar.join(cpu, gpu);

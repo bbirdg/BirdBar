@@ -2,7 +2,7 @@
 use super::bar::percent;
 use super::quick;
 use crate::state::*;
-use crate::ui::{g, ty, Kind as Button, Ui};
+use crate::ui::{g, ty, Kind as Button, Ui, GAP};
 use smooth_core::batteries::{on_bar, Device, Kind, Power};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::BatteryShows;
@@ -10,7 +10,6 @@ use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 
 const ROW: f32 = 60.0;
-const GAP: f32 = 8.0;
 /// A row between those of other islands.
 pub const PART: f32 = 38.0;
 const NONE: f32 = 150.0;
@@ -62,8 +61,7 @@ pub fn level(d: &Device) -> f32 {
     d.level as f32 / 100.0
 }
 pub fn meter(ui: &Ui, r: Rect, d: &Device) {
-    ui.p.fill(r, r.h / 2.0, ui.c.track);
-    ui.p.fill(rect(r.x, r.y, (r.w * level(d)).max(r.h), r.h), r.h / 2.0, color(&ui.c, d));
+    ui.meter(r, level(d), ui.c.track, color(&ui.c, d));
 }
 fn state(d: &Device) -> &'static str {
     match d.power {
@@ -84,6 +82,7 @@ pub fn detail<'a>(all: impl IntoIterator<Item = &'a Device>) -> String {
 /// The list in the panel, without the button below it.
 pub fn height(st: &State) -> f32 {
     match listed(st).count() {
+        _ if st.batteries.all.is_none() => ROW,
         0 => NONE,
         n => n as f32 * (ROW + GAP) - GAP,
     }
@@ -95,11 +94,17 @@ pub fn part_height(st: &State) -> f32 {
 pub fn panel(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
     let mut foot = quick::footer(&mut a);
-    let busy = st.batteries.busy;
-    quick::refresh(ui, &mut foot, busy, Act::BatteryRefresh);
+    quick::refresh(ui, &mut foot, Asked::Batteries, Act::BatteryRefresh);
     ui.button(foot, None, tr("Open settings"), Button::Normal, Act::FindSetting(tr("Batteries")));
+    if st.batteries.all.is_none() {
+        let r = a.cut_top(ROW);
+        ui.waits(r);
+        ui.card(r);
+        return ui.bones(r.inset(14.0, 10.0), 22.0, 2, 0);
+    }
     if listed(st).next().is_none() {
-        let (title, sub) = if st.batteries.all.is_none() { (tr("Looking for devices…"), "") } else { (tr("No batteries found"), tr("Turn on a Logitech or Bluetooth device")) };
+        let hidden = st.batteries.all.iter().flatten().next().is_some();
+        let (title, sub) = if hidden { (tr("All devices are hidden"), tr("Show them again in the settings")) } else { (tr("No batteries found"), tr("Turn on a Logitech or Bluetooth device")) };
         return ui.empty(a, g::BATTERY[10], title, sub);
     }
     ui.out.body = Some((a, height(st)));
@@ -110,6 +115,7 @@ pub fn rows(ui: &mut Ui, mut a: Rect) {
         let r = a.cut_top(ROW);
         a.cut_top(GAP);
         ui.card(r);
+        ui.say(r, format!("{}, {}, {}", d.name, percent(level(d)), state(d)).trim_end_matches([',', ' ']).into());
         let mut q = r.inset(14.0, 10.0);
         ui.p.icon(glyph(d.kind), q.cut_left(22.0), 18.0, if d.asleep { c.dim } else { c.text });
         q.cut_left(12.0);
@@ -127,8 +133,11 @@ pub fn rows(ui: &mut Ui, mut a: Rect) {
 /// Between the parts of joined islands.
 pub fn part(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
-    if listed(st).next().is_none() {
-        ui.center(if st.batteries.all.is_none() { tr("Loading…") } else { tr("No batteries found") }, a, ty::BODY, 400, c.dim);
+    if st.batteries.all.is_none() {
+        ui.waits(a);
+        ui.bones(a.cut_top(PART), 20.0, 1, 0);
+    } else if listed(st).next().is_none() {
+        ui.center(tr("No batteries found"), a, ty::BODY, 400, c.dim);
     }
     for d in listed(st) {
         let mut r = a.cut_top(PART);

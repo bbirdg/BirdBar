@@ -230,6 +230,15 @@ pub fn trim(p: Pixels) -> Pixels {
     Pixels { w: s as u32, h: s as u32, bgra: out }
 }
 
+/// A picture that is white and nothing else, in black: nobody would see it on light glass. Any other stays as it is.
+pub fn inked(mut p: Pixels) -> Pixels {
+    // The colours are multiplied by how much of them there is.
+    if p.bgra.as_chunks::<4>().0.iter().all(|q| q[..3].iter().all(|v| *v as u32 * 100 >= q[3] as u32 * 85)) {
+        p.bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|q| q[..3].fill(0));
+    }
+    p
+}
+
 /// The white drawing on a tile of one colour, without the tile and in its colour. `None` if the picture is not like that.
 pub fn off_tile(p: &Pixels) -> Option<Pixels> {
     let (w, h) = (p.w as usize, p.h as usize);
@@ -306,5 +315,12 @@ mod tests {
         p.blur(6);
         assert!(p.bgra.iter().all(|v| *v == 100));
         assert_eq!(p.shrink(4, 4).bgra, vec![100; 64]);
+    }
+    #[test]
+    fn only_white_pictures_turn_black() {
+        let p = |bgra: [u8; 8]| Pixels { w: 2, h: 1, bgra: bgra.to_vec() };
+        assert_eq!(inked(p([255, 255, 255, 255, 120, 120, 120, 128])).bgra, [0, 0, 0, 255, 0, 0, 0, 128]);
+        let blue = p([255, 80, 20, 255, 255, 255, 255, 255]);
+        assert_eq!(inked(p([255, 80, 20, 255, 255, 255, 255, 255])).bgra, blue.bgra);
     }
 }

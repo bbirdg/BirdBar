@@ -250,11 +250,28 @@ not enough: the desktop and apps from the Store ignore it.
 One panel is open at a time, and closes with a click elsewhere. Pinning it moves it from `Shown::panel` to `State::pinned`, so whatever closes the open
 panel never meets it. There is one pin of each kind (`State::pin_no`); the pages of Quick settings and the parts of a joined island share theirs.
 
-- Each has a surface of its own (`Slot::Pin`) in a layer below everything that opens out of the bar. `layout::beside` finds the closest free place for a new one.
-  Those that are there already never move.
+- It stays exactly where it was (`Hold`), as the same piece of glass: only the pin changes. One that grew out of an island keeps the place of that island
+  (`Hold::Island`, `Overlay::change_seat`), and shrinks back into it when it is unpinned. The other islands arrange themselves around it (`layout::hold`). While it is there, other panels float beside it instead of growing out
+  of the bar. If it has the place of the pill, the pill shows on its far side for as long as it has news (`layout::beyond`).
+- Each has a surface of its own (`Slot::Pin`) in a layer below everything that opens out of the bar. `layout::beside` finds the closest free place for
+  whatever opens next to them. Those that are there already never move.
 - Something full screen hides those on its screen. What they show is not measured meanwhile (`App::open_panels`) and is asked for again afterwards.
 - Clicks in them leave the keyboard where it is. Only a field takes it (`App::type_in`). `App::settle` gives it back as soon as nothing here needs it, also
   after a menu.
+
+## The menu of the icon
+
+A screen without a bar has our icon next to the clock of Windows. Its menu is one of our own (`shell/popup.rs`): an `Overlay` without islands, made for that
+screen when it is wanted and dropped when it has faded. It takes the keyboard, so a click anywhere else closes it.
+
+## Waiting and refreshing
+
+What waits for its first data shows its own shape, painted by `Ui::bone` and `Ui::bones`, never a word like "Loading". One light passes over all such places of a
+page (`parts::Shimmer`). The compositor moves it, it goes with the last of them, and there is none with animations off. `Ui::waits` tells screen readers,
+as `Ui::say` does for whatever is only written and cannot be pressed.
+
+What is there already stays while it is looked up again. Only the Refresh button says that it works, and only when somebody has pressed it (`State::asked`):
+until the answer is here, but for 0.6 seconds at least, or a quick answer would look like a flicker.
 
 ## Hiding
 
@@ -387,10 +404,10 @@ stays away until it gets worse (`Alert::weight`): another blue screen, a further
 
 - **Logitech with a receiver or on a cable**, in their own language, HID++ (`core/hidpp.rs`). BirdBar only asks: name, kind, a number that tells the device
   from others, and the level. Each question has a mark of ours, so G HUB can ask at the same time. The first look finds out who is there and how each
-  tells its level; after that a level is one question. A device that does not answer is asleep and keeps the level it told last.
+  tells its level; after that it is two questions: the level, and whether it is still the same device. A device that does not answer is asleep and keeps the level it told last.
   What there is to know about the questions came from [Solaar](https://github.com/pwr-Solaar/Solaar),
   [OpenLogi](https://github.com/AprilNEA/OpenLogi) and [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), and so did the voltages of the batteries.
-- **Bluetooth**, where Windows knows the level of many devices.
+- **Bluetooth**, where Windows knows the level of many devices. What belongs to one device has the same container id; names do not tell them apart.
 
 Devices do not announce their level to everybody, so they are asked: every 15 seconds while the panel is open, every two minutes for the bar, every ten
 only for the alert, and two seconds after something was plugged in. Never during a game or with the screen off, and nothing stays open in between. Without

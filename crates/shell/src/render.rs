@@ -132,7 +132,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Notes;
             What::Home
         }
-        "playlists" | "playlist-queue" | "playlist-songs" | "playlist-folder" | "playlists-closed" | "playlists-wait" | "playlists-shut" | "playlists-silent" => {
+        "playlists" | "playlist-queue" | "playlist-songs" | "playlist-folder" | "playlists-closed" | "playlists-wait" | "playlists-load" | "playlists-shut" | "playlists-silent" => {
             playlists(st, name);
             What::Home
         }
@@ -228,10 +228,55 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "wifi" | "wifi-refreshing" => {
-            st.net.scanning = name == "wifi-refreshing";
+            st.asked[Asked::Wifi as usize] = (name == "wifi-refreshing").then(Instant::now);
             What::Quick(Quick::Wifi)
         }
         "bluetooth" => What::Quick(Quick::Bluetooth),
+        // What waits for its first data.
+        "waits-wifi" => {
+            st.net.networks.clear();
+            What::Quick(Quick::Wifi)
+        }
+        "wifi-empty" => {
+            st.net.networks.clear();
+            st.net.scanned = true;
+            What::Quick(Quick::Wifi)
+        }
+        "batteries-hidden" => {
+            st.cfg.bar.hidden_batteries = st.batteries.all.iter().flatten().map(|d| d.id.clone()).collect();
+            What::Widget(Island::Batteries)
+        }
+        "waits-bluetooth" => {
+            st.net.devices.clear();
+            What::Quick(Quick::Bluetooth)
+        }
+        "waits-weather" => {
+            st.weather = None;
+            What::Weather
+        }
+        "waits-memory" => {
+            st.top.clear();
+            What::Widget(Island::Memory)
+        }
+        "waits-ai" | "waits-ai-bar" | "waits-ai-joined" => {
+            st.ai.accounts.clear();
+            st.ai.readings.clear();
+            Service::ALL.iter().for_each(|s| st.ai.readings.entry(*s).or_default().busy = true);
+            st.batteries.all = None;
+            st.cfg.bar.order.splice(0..0, [Island::Ai, Island::Batteries]);
+            match name {
+                "waits-ai" => What::Widget(Island::Ai),
+                "waits-ai-bar" => return Some(vec![]),
+                _ => {
+                    st.cfg.bar.join(Island::Ai, Island::Batteries);
+                    What::Joined(Island::Ai)
+                }
+            }
+        }
+        "waits-batteries" => {
+            st.batteries.all = None;
+            What::Widget(Island::Batteries)
+        }
         "mixer" | "mixer-empty" => {
             st.mixer = true;
             if name == "mixer-empty" {
@@ -249,6 +294,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Menu(Menu::SongOrder)
         }
         "menu-keyboard" => What::Menu(Menu::Keyboard),
+        "menu-icon" => What::Menu(Menu::Icon),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-power" => What::Menu(Menu::Power),
         "menu-clear" => What::Menu(Menu::Clear),
@@ -286,8 +332,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.drafts.insert(Field::Settings, TextBox::new(tr("Batteries")));
             What::Settings(Page::Bar)
         }
-        "batteries-none" | "batteries-asking" => {
-            st.batteries = Batteries { all: (name == "batteries-none").then(Vec::new), busy: name == "batteries-asking" };
+        "batteries-none" => {
+            st.batteries.all = Some(vec![]);
             What::Widget(Island::Batteries)
         }
         // As most people see it, short enough to fit without scrolling.
@@ -303,10 +349,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.ai.gather();
             What::Widget(Island::Ai)
         }
-        "ai-none" | "ai-asking" => {
+        "ai-none" => {
             st.ai.accounts.clear();
             st.ai.readings.clear();
-            st.ai.readings.entry(Service::Claude).or_default().busy = name == "ai-asking";
             What::Widget(Island::Ai)
         }
         "ai-troubles" => {
@@ -692,6 +737,7 @@ fn playlists(st: &mut State, view: &str) {
         }
         "playlist-folder" => m.place = Place::Folder("spotify:playlist:1".into()),
         "playlists-wait" => m.place = Place::Queue,
+        "playlists-load" => m.loading = true,
         _ => {}
     }
     if view == "playlists-silent" {
@@ -832,7 +878,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), kind: Default::default(), connected, battery };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { id: String::new(), name: n.into(), kind: Default::default(), connected, battery };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -844,6 +890,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,
         failed: Some("Harbour Guest".into()),
+        listed: false,
+        scanned: false,
         devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
     };
     st.wifi_ask = Some("Library".into());

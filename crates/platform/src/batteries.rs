@@ -14,14 +14,14 @@ use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::IO::*;
 
-/// Every message is a wish to look now. A device that sleeps takes a while, so this has a thread of its own.
-pub fn start(post: Post<Vec<Device>>) -> Sender<()> {
-    let (tx, rx) = channel::<()>();
+/// Every number is a wish to look now, and comes back with the answer to it. A device that sleeps takes a while, so this has a thread of its own.
+pub fn start(post: Post<(u64, Vec<Device>)>) -> Sender<u64> {
+    let (tx, rx) = channel::<u64>();
     crate::util::thread("batteries", move || {
         let mut links = Links::default();
-        while rx.recv().is_ok() {
-            while rx.try_recv().is_ok() {}
-            post(look(&mut links));
+        while let Ok(first) = rx.recv() {
+            let wish = rx.try_iter().last().unwrap_or(first);
+            post((wish, look(&mut links)));
         }
     });
     tx
@@ -39,9 +39,10 @@ pub fn look(links: &mut Links) -> Vec<Device> {
             all.extend(links.entry(key.clone()).or_default().read(&mut wires, key));
         }
     }
-    all.extend(
-        net::paired().into_iter().filter(|b| b.connected).filter_map(|b| Some(Device { id: format!("bluetooth:{}", b.name), level: b.battery?, name: b.name, kind: b.kind, ..Default::default() })),
-    );
+    all.extend(net::paired().into_iter().filter(|b| b.connected).filter_map(|b| {
+        let id = format!("bluetooth:{}", if b.id.is_empty() { &b.name } else { &b.id });
+        Some(Device { id, level: b.battery?, name: b.name, kind: b.kind, ..Default::default() })
+    }));
     once(all)
 }
 
@@ -132,6 +133,10 @@ impl Wire for Wires {
         }
         let until = Instant::now() + patience;
         loop {
+            // Others may keep the ends busy without an end.
+            if Instant::now() >= until {
+                return Answer::Silence;
+            }
             let ends: Vec<HANDLE> = [Some(&self.long), self.short.as_ref()].into_iter().flatten().filter(|p| p.listening).map(|p| *p.heard).collect();
             let left = until.saturating_duration_since(Instant::now()).as_millis() as u32;
             if ends.is_empty() || unsafe { WaitForMultipleObjects(&ends, false, left) }.0 >= ends.len() as u32 {
@@ -145,6 +150,9 @@ impl Wire for Wires {
         }
     }
 }
+
+/// How long a driver may take to give up what it was doing.
+const CANCEL: u32 = 1000;
 
 /// One end. While it listens, Windows writes into `report` and `state`, so those stay where they are.
 struct Pipe {
@@ -185,28 +193,34 @@ impl Pipe {
     fn write(&self, message: &[u8]) -> bool {
         unsafe {
             let Ok(done) = CreateEventW(None, true, false, None).map(|e| Owned::new(e)) else { return false };
-            let (mut state, mut n) = (OVERLAPPED { hEvent: *done, ..Default::default() }, 0);
-            if let Err(e) = WriteFile(*self.file, Some(message), None, Some(&mut state)) {
+            let (mut state, message, mut n) = (Box::new(OVERLAPPED { hEvent: *done, ..Default::default() }), message.to_vec(), 0);
+            if let Err(e) = WriteFile(*self.file, Some(&message), None, Some(&mut *state)) {
                 if e.code() != ERROR_IO_PENDING.to_hresult() {
                     return false;
                 }
             }
-            if WaitForSingleObject(*done, 500) != WAIT_OBJECT_0 {
-                let _ = CancelIoEx(*self.file, Some(&state));
+            if WaitForSingleObject(*done, 500) != WAIT_OBJECT_0 && !give_up(&self.file, &state, &done) {
+                // The driver still reads from there. Better a few bytes lost than taken away from it.
+                Box::leak(state);
+                message.leak();
+                return false;
             }
-            // Waits for the end of it in any case: `state` must not go before.
-            GetOverlappedResult(*self.file, &state, &mut n, true).is_ok() && n as usize == message.len()
+            GetOverlappedResult(*self.file, &*state, &mut n, false).is_ok() && n as usize == message.len()
         }
+    }
+}
+/// Ask the driver to stop. `false`: it does not.
+unsafe fn give_up(file: &Owned<HANDLE>, state: &OVERLAPPED, done: &Owned<HANDLE>) -> bool {
+    unsafe {
+        let _ = CancelIoEx(**file, Some(state));
+        WaitForSingleObject(**done, CANCEL) == WAIT_OBJECT_0
     }
 }
 impl Drop for Pipe {
     fn drop(&mut self) {
-        if self.listening {
-            unsafe {
-                let mut n = 0;
-                let _ = CancelIoEx(*self.file, Some(&*self.state));
-                let _ = GetOverlappedResult(*self.file, &*self.state, &mut n, true);
-            }
+        if self.listening && !unsafe { give_up(&self.file, &self.state, &self.heard) } {
+            Box::leak(std::mem::take(&mut self.state));
+            Box::leak(std::mem::replace(&mut self.report, Box::new([0; 64])));
         }
     }
 }
