@@ -244,12 +244,6 @@ pub fn reg_delete(root: HKEY, path: &str, name: &str) -> bool {
     matches!(unsafe { RegDeleteKeyValueW(root, &HSTRING::from(path), &HSTRING::from(name)) }, ERROR_SUCCESS | ERROR_FILE_NOT_FOUND)
 }
 
-/// Removes a key and everything in it.
-pub fn reg_delete_tree(root: HKEY, path: &str) {
-    unsafe {
-        let _ = RegDeleteTreeW(root, &HSTRING::from(path));
-    }
-}
 /// The old eight-letter form of a path, which has no spaces; the path itself where there is none.
 pub fn short_path(p: &std::path::Path) -> String {
     let mut b = [0u16; 1024];
