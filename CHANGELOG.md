@@ -2,6 +2,18 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.6.1
+
+### Better
+
+- Arabic is easier to read: clearer dots and cleaner joins between letters
+- A little more space between lines of text
+
+### العربية
+
+- العربية أسهل قراءة: نقاط أوضح واتصال أنظف بين الحروف
+- مسافة أكبر قليلًا بين أسطر النص
+
 ## BirdBar 1.6.0
 
 ### New
