@@ -9,7 +9,6 @@ use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_platform::sensors::Source;
 
-const GAP: f32 = 10.0;
 /// The icon of a line and the room next to it.
 const ICON: f32 = 32.0;
 
@@ -49,15 +48,12 @@ pub fn draw(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
     a.h += 4.0;
     let mut head = a.cut_top(HEAD);
-    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    let close = if st.pin(&What::Thermometer).is_some() { Act::PinPanel } else { Act::Close };
+    ui.head_button(&mut head, g::CLOSE, tr("Close"), close.clone());
     ui.p.icon(g::CPU, head.cut_left(38.0).center(38.0, 38.0), 30.0, c.accent);
-    head.cut_left(14.0);
-    let title = tr("Processor temperature");
-    ui.text(title, head.cut_left(ui.p.measure(title, ty::TITLE, 600) + 8.0), ty::TITLE, 600, c.text);
-    if st.stats.processor.source != Source::Program {
-        // On the line of the title, not in its middle.
-        ui.text(tr("Beta"), head.offset(0.0, 2.0), ty::SMALL, 400, c.faint);
-    }
+    head.cut_left(GAP);
+    let beta = if st.stats.processor.source == Source::Program { "" } else { tr("Beta") };
+    super::widgets::title(ui, head, &What::Thermometer, tr("Processor temperature"), beta, true);
     a.cut_top(12.0);
     let (text, button) = words(st);
     for (glyph, s) in text {
@@ -74,8 +70,8 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(FOOT);
     match st.helper.stage {
-        Stage::Fetching(v) => return ui.progress(foot, v, tr("Fetching the PawnIO driver")),
-        Stage::Ready => return ui.progress(foot, 1.0, tr("Windows asks for an administrator")),
+        Stage::Fetching(v) => return super::update::progress(ui, foot, v, tr("Fetching the PawnIO driver")),
+        Stage::Ready => return super::update::progress(ui, foot, 1.0, tr("Windows asks for an administrator")),
         _ => {}
     }
     let mut last = |ui: &mut Ui, label: &str, kind, act| {
@@ -83,9 +79,9 @@ pub fn draw(ui: &mut Ui) {
         ui.button(foot.cut_right(w), None, label, kind, act);
         foot.cut_right(6.0);
     };
-    let Some(button) = button else { return last(ui, tr("Close"), Kind::Normal, Act::Close) };
+    let Some(button) = button else { return last(ui, tr("Close"), Kind::Normal, close) };
     last(ui, if failure(st).is_some() { tr("Try again") } else { button }, Kind::Primary, Act::AddHelper);
-    last(ui, tr("Not now"), Kind::Quiet, Act::Close);
+    last(ui, tr("Not now"), Kind::Quiet, close);
     let label = tr("About PawnIO");
     let w = ui.p.measure(label, ty::BODY, 600) + 26.0;
     // The words, not the invisible button, line up with what is above.

@@ -2,21 +2,57 @@
 
 What is under a version here becomes the text of its release.
 
-## BirdBar 1.5.1
+## BirdBar 1.6.0
+
+### New
+
+- Windows 10 (version 2004 and later)
+- 40 languages, chosen on the first page
+- Drag pinned panels anywhere, also to another screen. They come back after a restart
+- The bar on the left or right edge, or as one strip of glass
+- Folders in Start, and all apps as a list with letters
+- Lyrics in the pill
+- Virtual desktops on the bar
+- Badges and copy progress on app icons. Drop a file on an app to open it
+- Copy the text in a picture, and show a link as a QR code
+- A calendar panel with Hijri dates, a stopwatch, and a reminder before events
+- Finished downloads in the pill
+- GitHub activity, and a message when a coding agent is done
+- Touch
+- Save your settings to a file
+
+Most of it is off until you switch it on. The settings have a search.
+
+### Better
+
+- "Dim over windows" is off. Switch it on under Settings → Bar
+- Copied pictures are saved encrypted too
+- Calmer while Windows saves energy
 
 ### Fixed
 
 - If BirdBar or Windows freezes during the first minute, BirdBar closes itself and the taskbar returns
-- After that it no longer starts with Windows until you open it again
 - After a start that never finished, it asks before opening again
-- BirdBar no longer waits for Windows Explorer without a limit
+- Windows no longer jump when the bar starts
 
 ### العربية
 
-- إذا تجمّد BirdBar أو Windows خلال الدقيقة الأولى، يُغلق BirdBar نفسه ويعود شريط المهام
-- بعدها لا يبدأ مع Windows حتى تفتحه من جديد
+- ويندوز 10 (إصدار 2004 وما بعده)
+- 40 لغة، تختارها في أول صفحة
+- اسحب اللوحات المثبتة إلى أي مكان، حتى إلى شاشة أخرى، وتعود بعد إعادة التشغيل
+- الشريط على الحافة اليمنى أو اليسرى، أو كشريط زجاجي واحد
+- مجلدات في «ابدأ»، وكل التطبيقات في قائمة بالحروف
+- كلمات الأغاني، وأسطح المكتب الافتراضية على الشريط
+- شارات وتقدّم النسخ على أيقونات البرامج. أفلت ملفًا على برنامج ليفتحه
+- نسخ النص من صورة، ورمز QR للروابط
+- لوحة تقويم بالتاريخ الهجري، وساعة إيقاف، وتذكير قبل المواعيد
+- التنزيلات المكتملة، ونشاط GitHub، ورسالة عندما ينتهي وكيل البرمجة
+- اللمس، وحفظ إعداداتك في ملف
+- «تعتيم الشريط فوق النوافذ» متوقف الآن، ويمكنك تشغيله من الإعدادات ← الشريط
+- الصور المنسوخة تُحفظ مشفّرة أيضًا
+- إذا تجمّد BirdBar أو ويندوز خلال الدقيقة الأولى، يُغلق BirdBar نفسه ويعود شريط المهام
 - إذا لم يكتمل تشغيله في المرة السابقة، يسألك قبل أن يفتح
-- لم يعد BirdBar ينتظر مستكشف Windows بلا حد
+- لم تعد النوافذ تقفز عند بدء الشريط
 
 ## BirdBar 1.5.0
 

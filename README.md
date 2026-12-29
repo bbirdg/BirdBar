@@ -1,8 +1,10 @@
-<p align="center"><a href="https://github.com/bbirdg/BirdBar/raw/main/docs/images/film.avif"><picture><source srcset="docs/images/film.avif" type="image/avif"><img src="docs/images/dark.png" width="100%" alt="BirdBar in motion: AI usage, a Spotify playlist, a photo dropped on Paint, then joined islands in the light theme, and Arabic"></picture></a></p>
+<p align="center"><picture><source srcset="docs/images/banner-en.avif" type="image/avif"><img src="docs/images/banner-en.png" width="100%" alt="BirdBar: a glass bar that takes the colours behind it, while the pill in its middle shows a song, a message and the volume"></picture></p>
 <h1 align="center">BirdBar</h1>
-<p align="center">A floating glass bar for Windows 11, in place of the taskbar.<br>Free, open source, no account, no tracking. English, Arabic and Polish.</p>
-<p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11, free"></a></p>
-<p align="center"><a href="README.ar.md"><b>اقرأها بالعربي</b></a></p>
+<p align="center">A floating glass bar for Windows 11 and 10, in place of the taskbar.<br>Free, open source, no account, no tracking. 40 languages.</p>
+<p align="center"><a href="https://github.com/bbirdg/BirdBar/releases/latest/download/BirdBar-Setup.exe"><img src="docs/images/download-en.png" height="76" alt="Download BirdBar for Windows 11 and 10, free"></a></p>
+<p align="center"><a href="README.ar.md"><b>اقرأها بالعربي</b></a> · <a href="CHANGELOG.md">What's new</a> · <a href="http://bbgam.es/dc">Discord</a></p>
+
+<p align="center"><a href="https://github.com/bbirdg/BirdBar/raw/main/docs/images/film.avif"><picture><source srcset="docs/images/film.avif" type="image/avif"><img src="docs/images/dark.png" width="100%" alt="BirdBar in motion: a pinned panel dragged across the screen, a Spotify playlist, a photo dropped on Paint, then joined islands in the light theme, and Arabic"></picture></a></p>
 
 ## Install
 
@@ -12,45 +14,56 @@ If *Windows protected your PC* appears, press **More info**, then **Run anyway**
 
 | | |
 |---|---|
+| **Needs** | Windows 11, or Windows 10 version 2004 and later |
 | **Update** | the bar tells you, one click installs it. Coming from 1.0.0, install once more by hand |
 | **Quit** | right click on the clock, then *Quit* |
 | **Remove** | Windows *Settings → Apps → Installed apps → BirdBar* |
 | **Taskbar missing?** | run `birdbar.exe --restore` |
 
-## What's new
-
-- **Batteries** of a wireless mouse, keyboard or headset (Logitech and Bluetooth)
-- **AI usage**: what is left of Claude, ChatGPT Codex and Antigravity
-- **Spotify playlists** in the player, also without Premium
-- **Temperatures** of the processor (Beta) and the disks
-- **Pinned panels** stay open, several at once
-- **Joined islands**, such as processor and graphics card
-- **PC alerts**: a failing or hot disk, little space, a screen below its Hz
-- **Search** in the settings, and a new logo
-
-[All changes](CHANGELOG.md)
-
 ## What it does
 
-- **Arabic**, from right to left, also in search, dates and timers
-- **Keyboard language** on the bar, one click changes it
-- **Other screens only**, if you like: the main one keeps the Windows taskbar
-- **Graphics card, temperatures**, clock speed and fans
-- **See-through** where it lies over your window, and clicks go through
-- **AI usage, Spotify playlists, PC alerts**, batteries of wireless devices, joined islands
-- **Encrypted** clipboard list; copied pictures are saved as ordinary files
+- **The bar** floats at any edge of any screen. Drag its islands and apps, or join two islands into one
+- **The pill** in the middle shows music, messages, timers, login codes and screenshots. Click it for the home panel
+- **Start and search** find apps, files, settings and the web, and do sums
+- **Pinned panels** stay open, several at once. Drag them anywhere, also to another screen
+- **AI usage**: what is left of Claude, ChatGPT Codex and Antigravity, with a warm-up for the 5 hours
+- **Music**: Spotify playlists also without Premium, and lyrics
+- **Your PC**: processor, graphics card, memory, network, disks, temperatures, and an alert when something is wrong
+- **Batteries** of a wireless mouse, keyboard or headset (Logitech and Bluetooth)
+- **What you copied**: texts, pictures and files, encrypted on this PC
+- **Quick settings**: Wi-Fi, Bluetooth, brightness, night light, and a volume for each app
+- **Calendar, to-do list, weather, notifications** and a focus timer
+- **Arabic and Persian** run from right to left, in search and dates too
 
 ![Dark, with AI usage and a Spotify playlist](docs/images/dark.png)
 ![Search, the clipboard list, settings, the volume mixer and the batteries](docs/images/more.png)
 ![Light, with the processor and graphics card joined](docs/images/light.png)
 ![Arabic](docs/images/arabic.png)
 
+## Keys
+
+| | |
+|---|---|
+| <kbd>Win</kbd> | Start and search |
+| <kbd>Alt</kbd> + <kbd>Tab</kbd> | windows |
+| <kbd>Win</kbd> + <kbd>V</kbd> | what you copied |
+| <kbd>Win</kbd> + <kbd>A</kbd> | quick settings |
+| <kbd>Win</kbd> + <kbd>N</kbd> | notifications |
+| <kbd>Win</kbd> + <kbd>1</kbd> … <kbd>9</kbd> | that app on the bar |
+| Wheel over the pill | volume |
+| Right click | a menu, on everything |
+
+Each can be handed back to Windows in the settings.
+
+<p align="center"><a href="http://bbgam.es/dc"><img src="docs/images/discord-en.png" width="100%" alt="Join us on Discord: questions, ideas and news about new versions"></a></p>
+
 ## Is it safe?
 
 - **Built by GitHub** from the code here, with checksums in `SHA256SUMS.txt`
 - **Your data stays** in `%LOCALAPPDATA%\BirdBar`
-- **Goes online** for new versions (you can switch that off), playlist covers, and weather and calendars if you add them
+- **Goes online** for new versions (you can switch that off), playlist covers, and for weather, calendars, lyrics and GitHub if you add them
 - **AI usage** comes from each service's own tool. BirdBar never sees your sign-in
+- **If it ever freezes**, BirdBar closes itself and brings the Windows taskbar back
 - **Processor temperature** (Beta) installs the [PawnIO](https://pawnio.eu) driver, only if you ask. If an anti-cheat complains, uninstall PawnIO. Not needed while [HWiNFO](https://www.hwinfo.com) runs
 
 > **Never paste a command from a comment into PowerShell to "fix" BirdBar.** Those comments are malware.

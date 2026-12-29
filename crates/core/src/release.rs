@@ -55,7 +55,7 @@ pub struct Release {
 impl Release {
     /// What is new, in the language of the interface.
     pub fn news(&self) -> &[Note] {
-        if crate::i18n::rtl() && !self.arabic.is_empty() {
+        if crate::i18n::language_code() == "ar" && !self.arabic.is_empty() {
             &self.arabic
         } else {
             &self.notes
@@ -85,7 +85,9 @@ pub fn read(json: &str) -> Option<Release> {
         sum: digest.strip_prefix("sha256:")?.into(),
         page: text(&v, "html_url"),
     };
-    let ours = r.url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) && r.page.starts_with(&format!("https://github.com/{REPO}/releases/"));
+    let base = format!("https://github.com/{REPO}/releases");
+    let tag = text(&v, "tag_name");
+    let ours = r.url == format!("{base}/download/{tag}/{FILE}") && r.page == format!("{base}/tag/{tag}");
     let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=LARGEST).contains(&r.size);
     (ours && whole).then_some(r)
 }
@@ -139,8 +141,6 @@ pub struct Memory {
     pub told: String,
     /// The one its setup was started for. If that is not the one that runs next, it did not work.
     pub trying: String,
-    /// The bar had been called to the only screen, although it is meant for the others.
-    pub called: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
@@ -213,6 +213,8 @@ mod tests {
         assert_eq!(answer(|v| v["assets"][0]["size"] = (1u64 << 40).into()), None);
         assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/bbirdg/BirdBar-other/releases/download/v0.3.0/BirdBar-Setup.exe".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/bbirdg/BirdBar/releases/download/v0.3.0/BirdBar-Setup.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/bbirdg/BirdBar/releases/download/v0.4.0/BirdBar-Setup.exe".into()), None);
+        assert_eq!(answer(|v| v["html_url"] = "https://github.com/bbirdg/BirdBar/releases/tag/v1.0.0".into()), None);
         assert_eq!(read(r#"{"message": "Not Found"}"#), None);
     }
     #[test]

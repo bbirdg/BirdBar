@@ -22,7 +22,7 @@ DisableDirPage=auto
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.22000
+MinVersion=10.0.19041
 OutputDir=..\target\setup
 OutputBaseFilename=BirdBar-Setup-{#Short}
 SetupIconFile=..\crates\shell\res\logo\clear.ico
@@ -41,6 +41,11 @@ UsePreviousLanguage=yes
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+
+[Messages]
+en.WinVersionTooLowError=BirdBar requires Windows 10 version 2004 (build 19041) or later.
+ar.WinVersionTooLowError=يتطلب BirdBar نظام Windows 10 الإصدار 2004 (النسخة 19041) أو أحدث.
+pl.WinVersionTooLowError=BirdBar wymaga systemu Windows 10 w wersji 2004 (kompilacja 19041) lub nowszej.
 
 [CustomMessages]
 en.Busy=BirdBar is still running. Close it (right-click the bar, Quit) and try again.
@@ -231,7 +236,7 @@ var
   Started: Boolean;
 begin
   Exe := ExpandConstant('{app}\birdbar-sensors.exe');
-  if not RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\BirdBarSensors') then
+  if not FileExists(Exe) or not RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\BirdBarSensors') then
     Exit;
   if IsAdmin() then
     Started := Exec(Exe, '--remove', '', SW_HIDE, ewWaitUntilTerminated, Code)
