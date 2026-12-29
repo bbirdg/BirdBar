@@ -2,6 +2,22 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.5.1
+
+### Fixed
+
+- If BirdBar or Windows freezes during the first minute, BirdBar closes itself and the taskbar returns
+- After that it no longer starts with Windows until you open it again
+- After a start that never finished, it asks before opening again
+- BirdBar no longer waits for Windows Explorer without a limit
+
+### العربية
+
+- إذا تجمّد BirdBar أو Windows خلال الدقيقة الأولى، يُغلق BirdBar نفسه ويعود شريط المهام
+- بعدها لا يبدأ مع Windows حتى تفتحه من جديد
+- إذا لم يكتمل تشغيله في المرة السابقة، يسألك قبل أن يفتح
+- لم يعد BirdBar ينتظر مستكشف Windows بلا حد
+
 ## BirdBar 1.5.0
 
 ### New

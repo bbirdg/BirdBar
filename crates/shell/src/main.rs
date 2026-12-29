@@ -64,6 +64,7 @@ fn main() {
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         "--restore" => taskbar::restore(),
         "--quit" => {
+            win::dismiss();
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {
                 guard::ended(pid, Duration::from_secs(10));
@@ -94,6 +95,9 @@ fn run(trial: bool) {
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
+        if !guard::begin() {
+            return;
+        }
         guard::start();
     }
     let before = std::panic::take_hook();
@@ -103,8 +107,11 @@ fn run(trial: bool) {
         before(p);
     }));
     match std::panic::catch_unwind(|| app::start(how)) {
-        Ok(Ok(())) => {}
+        Ok(Ok(())) if trial => {}
+        Ok(Ok(())) => guard::closed(),
         Ok(Err(e)) => {
+            // It can say so itself, and nothing is frozen.
+            guard::closed();
             taskbar::give_back(PATIENCE);
             autostart::failed(&e);
             std::process::exit(1);

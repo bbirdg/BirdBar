@@ -271,7 +271,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Ending);
                 return LRESULT(1);
             }
-            WM_ENDSESSION if w.0 != 0 => smooth_platform::taskbar::give_back(std::time::Duration::from_secs(2)),
+            WM_ENDSESSION if w.0 != 0 => {
+                crate::guard::closed();
+                smooth_platform::taskbar::give_back(std::time::Duration::from_secs(2));
+            }
             WM_GETOBJECT => {
                 if let Some(r) = crate::uia::answer(h, w, l) {
                     return r;
@@ -497,13 +500,33 @@ pub fn cancel_ime(h: isize) {
     }
 }
 
-/// Send a request to the instance that is already running.
-pub fn call(c: Call) -> Option<u32> {
+/// The window of the running instance that hears about the system, and its process.
+fn running() -> Option<(HWND, u32)> {
     unsafe {
         let h = FindWindowW(HOST, &home()).ok()?;
-        let _ = AllowSetForegroundWindow(ASFW_ANY);
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
+        Some((h, pid))
+    }
+}
+/// The same window, if it belongs to this process. Its thread is the one of the interface.
+pub fn host_of(pid: u32) -> Option<isize> {
+    running().filter(|r| r.1 == pid).map(|r| id(r.0))
+}
+/// Close a message that keeps the file of the program in use. A question is answered with no.
+pub fn dismiss() {
+    unsafe {
+        if let Ok(h) = FindWindowW(w!("#32770"), CLASS) {
+            let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(IDNO.0 as usize), LPARAM(0));
+            let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+/// Send a request to the instance that is already running.
+pub fn call(c: Call) -> Option<u32> {
+    let (h, pid) = running()?;
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
         PostMessageW(Some(h), call_message(), WPARAM(c as usize), LPARAM(0)).ok().map(|_| pid)
     }
 }

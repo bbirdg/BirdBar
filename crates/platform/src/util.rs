@@ -357,6 +357,11 @@ pub fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// Whether the thread of a window still takes messages. Waits for two seconds at most.
+pub fn answers(h: isize) -> bool {
+    unsafe { SendMessageTimeoutW(hwnd(h), WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 2000, None).0 != 0 }
+}
+
 /// Seconds since the last key press or mouse move.
 pub fn idle_seconds() -> u32 {
     unsafe {

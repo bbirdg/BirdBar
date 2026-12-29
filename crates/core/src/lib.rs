@@ -21,6 +21,7 @@ pub mod release;
 pub mod removal;
 pub mod search;
 pub mod sensors;
+pub mod start;
 pub mod stash;
 pub mod store;
 pub mod tasks;

@@ -294,10 +294,12 @@ fn forward(m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     pass(h, m, w, l)
 }
+/// How long Explorer has for an answer, in milliseconds. The program that asked us stands still for as long, and that may be Explorer itself.
+const PATIENCE: u32 = 3000;
 fn pass(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let mut out = 0usize;
     unsafe {
-        SendMessageTimeoutW(h, m, w, l, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 1500, Some(&mut out));
+        SendMessageTimeoutW(h, m, w, l, SMTO_ABORTIFHUNG, PATIENCE, Some(&mut out));
     }
     LRESULT(out as isize)
 }
@@ -390,7 +392,7 @@ unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
     msg.source_pid = explorer_pid;
     let fwd = COPYDATASTRUCT { dwData: c.dwData, cbData: size_of::<AppBarMsg>() as u32, lpData: &mut msg as *mut _ as *mut c_void };
     let mut out = 0usize;
-    let sent = unsafe { SendMessageTimeoutW(eh, WM_COPYDATA, w, LPARAM(&fwd as *const _ as isize), SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 1500, Some(&mut out)) };
+    let sent = unsafe { SendMessageTimeoutW(eh, WM_COPYDATA, w, LPARAM(&fwd as *const _ as isize), SMTO_ABORTIFHUNG, PATIENCE, Some(&mut out)) };
     if sent.0 != 0 {
         let back = unsafe { (sh.lock)(new_h, explorer_pid) };
         if !back.is_null() {
@@ -399,11 +401,10 @@ unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
                 let _ = (sh.unlock)(back);
             }
         }
+        // Without an answer Explorer may still get to it, so then it stays.
+        let _ = unsafe { (sh.free)(new_h, explorer_pid) };
     }
-    unsafe {
-        let _ = (sh.free)(new_h, explorer_pid);
-        let _ = (sh.unlock)(old);
-    }
+    let _ = unsafe { (sh.unlock)(old) };
     LRESULT(out as isize)
 }
 

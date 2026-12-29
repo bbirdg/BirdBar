@@ -264,6 +264,7 @@ begin
   { Notes of the program to itself, and copies of what is elsewhere. }
   DeleteFile(ExpandConstant('{localappdata}\BirdBar\update.json'));
   DeleteFile(ExpandConstant('{localappdata}\BirdBar\crash.txt'));
+  DeleteFile(ExpandConstant('{localappdata}\BirdBar\start.txt'));
   DelTree(ExpandConstant('{localappdata}\BirdBar\update'), True, True, True);
   DeleteFile(ExpandConstant('{localappdata}\BirdBar\helper\PawnIO_setup.exe'));
   RemoveDir(ExpandConstant('{localappdata}\BirdBar\helper'));

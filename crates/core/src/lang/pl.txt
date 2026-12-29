@@ -695,3 +695,5 @@ Show batteries = Pokaż baterie
 All devices are hidden = Wszystkie urządzenia są ukryte
 Show them again in the settings = Pokaż je ponownie w ustawieniach
 No networks found = Nie znaleziono sieci
+BirdBar did not start properly last time. Open it anyway? = BirdBar nie uruchomił się ostatnio poprawnie. Otworzyć go mimo to?
+BirdBar or Windows stopped responding, so BirdBar was closed. It no longer starts with Windows until you open it again. = BirdBar lub Windows przestał odpowiadać, więc BirdBar został zamknięty. Nie uruchomi się z Windows, dopóki nie otworzysz go ponownie.

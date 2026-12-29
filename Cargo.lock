@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "birdbar-sensors"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "smooth-core",
  "smooth-platform",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -147,11 +147,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "1.5.0"
+version = "1.5.1"
 
 [[package]]
 name = "smooth-platform"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "smooth-core",
  "windows",
@@ -161,14 +161,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde_json",
  "smooth-compose",

@@ -223,11 +223,20 @@ They open out of the player in Home and take the room of the tabs, so there is o
 3. If both die, the next start (or `birdbar --restore`) finds the file.
 4. If Explorer restarts, it broadcasts `TaskbarCreated`. The new taskbar is hidden again.
 
+The guard also looks after the start (`core/start.rs`). For the first minute it asks every second whether the interface, the taskbar and the desktop still
+answer. If one of them is silent for 20 seconds, it closes the bar, by force if need be, gives the taskbar back and says so in a plain message of
+Windows. `start.txt` is there until that minute went well, and remembers two things:
+
+- *held*: it was closed because of trouble. Starting with Windows is off, and comes back once somebody has opened it and a start went well.
+- *starting*: a start never came to its end, as when somebody holds the power button down because nothing moves. The next one asks before it touches
+  anything of Windows. This also covers what the guard cannot see, such as a graphics driver that hangs.
+
 Whoever asks Explorer for something waits for its answer. That is what the thread `taskbar` is for: the interface only ever leaves a
 request there and goes on, even if Explorer never answers. On the way out it waits two seconds, and leaves the rest to the guard.
 
 The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
-When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
+When our tray host forwards something to Explorer, it waits three seconds at most, because the program that asked stands still meanwhile, and that may be
+Explorer itself. When it forwards an app bar message, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 
 ## Only on the other screens
@@ -518,6 +527,7 @@ In `%LOCALAPPDATA%\BirdBar` (or the folder in `BIRDBAR_HOME`):
 | `warmup.json` | when the last message went to each AI account |
 | `empty` | an empty folder in which the tools of AI services run |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `start.txt` | there only until a start has gone well |
 | `taskbar-others.txt` | there only while Windows shows no taskbar on the other screens; what its setting was before |
 | `helper` | the setup of PawnIO, only while it is being installed |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |

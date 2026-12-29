@@ -91,6 +91,12 @@ pub fn run_dialog() -> bool {
     false
 }
 
+/// Do the taskbar and the desktop still answer? An Explorer that does not run is not stuck.
+pub fn explorer_answers() -> bool {
+    let desktop = unsafe { FindWindowW(w!("Progman"), None) }.ok();
+    explorer_bars().into_iter().chain(desktop).all(|h| crate::util::answers(crate::util::id(h)))
+}
+
 fn data(h: HWND) -> APPBARDATA {
     APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, ..Default::default() }
 }

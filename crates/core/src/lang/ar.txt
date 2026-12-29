@@ -701,3 +701,5 @@ Show batteries = عرض البطاريات
 All devices are hidden = كل الأجهزة مخفية
 Show them again in the settings = أظهرها من الإعدادات
 No networks found = لم يُعثر على شبكات
+BirdBar did not start properly last time. Open it anyway? = لم يبدأ BirdBar كما يجب في المرة السابقة. هل تريد فتحه مع ذلك؟
+BirdBar or Windows stopped responding, so BirdBar was closed. It no longer starts with Windows until you open it again. = توقف BirdBar أو Windows عن الاستجابة، فأُغلق BirdBar. لن يبدأ مع Windows حتى تفتحه من جديد.
