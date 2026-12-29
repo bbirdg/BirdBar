@@ -1758,6 +1758,49 @@ impl State {
     }
 }
 
+#[derive(Default)]
+pub struct PlayerVolume {
+    pub id: u64,
+    pub source: String,
+    pub turned: i32,
+    pub level: smooth_core::music::Volume,
+    pub known: Option<Instant>,
+    pub display: Option<u8>,
+}
+
+pub struct PlaylistDrag {
+    pub player: bool,
+    pub uri: String,
+    pub to: usize,
+    pub y: f32,
+}
+
+/// What Spotify has told about its playlists.
+#[derive(Default)]
+pub struct Music {
+    pub session: u64,
+    pub request: u64,
+    pub watching: bool,
+    pub loading: bool,
+    /// Open under the player.
+    pub open: bool,
+    pub access: Access,
+    pub library: Vec<Item>,
+    pub volume: PlayerVolume,
+    pub order: smooth_core::music::Order,
+    pub dragging: Option<PlaylistDrag>,
+    pub place: Place,
+    /// Those of the place; none until they arrive.
+    pub songs: Option<Vec<Song>>,
+    pub covers: HashMap<String, String>,
+    pub visible: Option<Vec<usize>>,
+    pub picture_request: u64,
+    /// Spotify did not tell what is in the place.
+    pub failed: bool,
+    /// It has been told to start.
+    pub opening: bool,
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -2210,47 +2253,4 @@ pub mod tests {
         st.own.push(OwnEvent { title: "Midnight".into(), start: d.add(1).at(0), timed: true });
         assert_eq!(st.next_event(), Some((d.add(1).at(0), "Midnight")));
     }
-}
-
-#[derive(Default)]
-pub struct PlayerVolume {
-    pub id: u64,
-    pub source: String,
-    pub turned: i32,
-    pub level: smooth_core::music::Volume,
-    pub known: Option<Instant>,
-    pub display: Option<u8>,
-}
-
-pub struct PlaylistDrag {
-    pub player: bool,
-    pub uri: String,
-    pub to: usize,
-    pub y: f32,
-}
-
-/// What Spotify has told about its playlists.
-#[derive(Default)]
-pub struct Music {
-    pub session: u64,
-    pub request: u64,
-    pub watching: bool,
-    pub loading: bool,
-    /// Open under the player.
-    pub open: bool,
-    pub access: Access,
-    pub library: Vec<Item>,
-    pub volume: PlayerVolume,
-    pub order: smooth_core::music::Order,
-    pub dragging: Option<PlaylistDrag>,
-    pub place: Place,
-    /// Those of the place; none until they arrive.
-    pub songs: Option<Vec<Song>>,
-    pub covers: HashMap<String, String>,
-    pub visible: Option<Vec<usize>>,
-    pub picture_request: u64,
-    /// Spotify did not tell what is in the place.
-    pub failed: bool,
-    /// It has been told to start.
-    pub opening: bool,
 }
