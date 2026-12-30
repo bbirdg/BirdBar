@@ -1278,6 +1278,18 @@ impl Surface {
         self.glass.move_to(to, motion.retreat())?;
         self.glass.fade_out(self.glass.left(Instant::now()))
     }
+    /// An island that comes out from under the panel that had its place: `from` is what that leaves behind.
+    pub fn split(&self, cx: &Cx, from: Shape) -> Result<()> {
+        self.glass.move_to(from, None)?;
+        self.page.enter(cx.motion, self.glass.anchor())?;
+        self.glass.show()?;
+        self.glass.move_to(self.shape(cx, self.rect), cx.motion.retreat())
+    }
+    /// The way back: a panel goes into its island, or an island into the panel that takes its place.
+    pub fn merge(&self, motion: Motion, to: Shape, on: Option<Spring>) -> Result<()> {
+        self.page.leave(motion.content_out())?;
+        self.glass.merge(to, on, motion.content_in())
+    }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
         let key = views::key(cx.st, what, cx.ctx.monitor);

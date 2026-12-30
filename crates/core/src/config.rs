@@ -521,6 +521,8 @@ pub struct Bar {
     pub floating_panels: bool,
     /// Reopen pinned panels on their own screens at startup.
     pub restore_panels: bool,
+    /// Leave out the island of a pinned panel that is somewhere else.
+    pub hide_pinned: bool,
     pub hide: Hide,
     /// The edge lights up under the pointer that calls the bar.
     pub edge_glow: bool,
@@ -1282,6 +1284,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             restore_panels: true,
+            hide_pinned: true,
             hide: Hide::Never,
             edge_glow: true,
             line: false,
@@ -2131,6 +2134,7 @@ work = "by-hand"
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
         assert!(Config::parse("[bar]\nfloating_panels = true").bar.restore_panels);
         assert!(!Config::parse("[bar]\nrestore_panels = false").bar.restore_panels);
+        assert!(Config::parse("[bar]\nrestore_panels = false").bar.hide_pinned);
         c.bar.floating_panels = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);

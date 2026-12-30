@@ -1123,6 +1123,7 @@ Loading… = Se încarcă…
 No networks found = Nu s-au găsit rețele
 More sources = Mai multe surse
 Bring pinned panels back = Restabilește panourile fixate
+Hide the island of a pinned panel = Ascunde insula unui panou fixat
 When BirdBar starts = La pornirea BirdBar
 Move to the other screen = Mută pe celălalt ecran
 Back to its place = Înapoi la locul lui

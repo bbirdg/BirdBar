@@ -1126,6 +1126,7 @@ Loading… = กำลังโหลด…
 No networks found = ไม่พบเครือข่าย
 More sources = แหล่งข้อมูลเพิ่มเติม
 Bring pinned panels back = คืนค่าแผงที่ปักหมุดไว้
+Hide the island of a pinned panel = ซ่อน Island ของแผงที่ปักหมุดไว้
 When BirdBar starts = เมื่อ BirdBar เริ่มทำงาน
 Move to the other screen = ย้ายไปอีกจอ
 Back to its place = กลับไปที่เดิม

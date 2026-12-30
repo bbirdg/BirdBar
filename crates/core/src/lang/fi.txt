@@ -1126,6 +1126,7 @@ Loading… = Ladataan…
 No networks found = Verkkoja ei löytynyt
 More sources = Lisää lähteitä
 Bring pinned panels back = Palauta kiinnitetyt paneelit
+Hide the island of a pinned panel = Piilota kiinnitetyn paneelin saareke
 When BirdBar starts = Kun BirdBar käynnistyy
 Move to the other screen = Siirrä toiselle näytölle
 Back to its place = Takaisin paikalleen

@@ -1128,6 +1128,7 @@ Loading… = Зареждане…
 No networks found = Не са намерени мрежи
 More sources = Други източници
 Bring pinned panels back = Възстановяване на закачените панели
+Hide the island of a pinned panel = Скриване на острова на закачен панел
 When BirdBar starts = При стартиране на BirdBar
 Move to the other screen = Преместване на другия екран
 Back to its place = Връщане на място

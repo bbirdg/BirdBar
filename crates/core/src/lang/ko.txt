@@ -1123,6 +1123,7 @@ Loading… = 로드 중…
 No networks found = 네트워크를 찾을 수 없습니다
 More sources = 다른 데이터 출처
 Bring pinned panels back = 고정된 패널 복원
+Hide the island of a pinned panel = 고정된 패널의 섬 숨기기
 When BirdBar starts = BirdBar 시작 시
 Move to the other screen = 다른 화면으로 이동
 Back to its place = 원래 위치로 이동

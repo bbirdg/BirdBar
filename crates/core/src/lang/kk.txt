@@ -1126,6 +1126,7 @@ Loading… = Жүктелуде…
 No networks found = Желілер табылмады
 More sources = Басқа дереккөздер
 Bring pinned panels back = Бекітілген панельдерді қалпына келтіру
+Hide the island of a pinned panel = Бекітілген панельдің аралшығын жасыру
 When BirdBar starts = BirdBar іске қосылғанда
 Move to the other screen = Басқа экранға жылжыту
 Back to its place = Орнына қайтару

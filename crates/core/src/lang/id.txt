@@ -1124,6 +1124,7 @@ Loading… = Memuat…
 No networks found = Jaringan tidak ditemukan
 More sources = Sumber lain
 Bring pinned panels back = Pulihkan panel yang disematkan
+Hide the island of a pinned panel = Sembunyikan pulau dari panel yang disematkan
 When BirdBar starts = Saat BirdBar dimulai
 Move to the other screen = Pindahkan ke layar lain
 Back to its place = Kembali ke tempat semula

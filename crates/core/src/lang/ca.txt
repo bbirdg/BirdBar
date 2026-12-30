@@ -1129,6 +1129,7 @@ Loading… = S'està carregant…
 No networks found = No s'ha trobat cap xarxa
 More sources = Més fonts
 Bring pinned panels back = Restaura els taulers ancorats
+Hide the island of a pinned panel = Amaga l'illa d'un tauler ancorat
 When BirdBar starts = Quan s'inicia BirdBar
 Move to the other screen = Mou a l'altra pantalla
 Back to its place = Torna al seu lloc

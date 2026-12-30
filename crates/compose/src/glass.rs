@@ -403,6 +403,12 @@ impl Glass {
         }
         Ok(())
     }
+    /// It has jumped to where the pointer holds it: make up for the way from `was` on a spring, on top of what the pointer does.
+    pub fn catch_up(&self, was: Shape, on: Option<Spring>) -> Result<()> {
+        let (from, to) = (self.numbers(was), self.numbers(self.target()));
+        go(&self.root, h!("Offset.X"), Some(from[0] - to[0]), 0.0, on, Duration::ZERO)?;
+        go(&self.root, h!("Offset.Y"), Some(from[1] - to[1]), 0.0, on, Duration::ZERO)
+    }
     /// The point that stays while the glass grows, for expressions about it.
     pub(crate) fn rest(&self, v: &Visual) -> Result<()> {
         let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(h!("Vector3(g.px, g.py, 0)"))?;
@@ -441,6 +447,14 @@ impl Glass {
         self.visible.set(false);
         self.fade_until.set(Some(Instant::now() + time));
         fade(&self.root, None, 0.0, time, Duration::ZERO)
+    }
+    /// Go into something of that shape: there to the end, and gone once it lies on it.
+    pub fn merge(&self, to: Shape, on: Option<Spring>, time: Duration) -> Result<()> {
+        self.move_to(to, on)?;
+        let after = on.map_or(Duration::ZERO, |s| Duration::from_secs_f32(s.settle(0.01)));
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + after + time));
+        fade_late(&self.root, 0.0, time, after)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {

@@ -75,7 +75,12 @@ compatible island on the middle of another joins them. The menu can also join, r
 
 *Keep open* leaves the panel in its own slot on that screen. A pin that took an island's place keeps that place and the
 others open beside the bar. A message from the pill can appear beyond a pinned panel. Drag a pin by its heading or empty space with a mouse or finger.
-Its island returns to the bar. The panel follows the pointer in the units of each connected screen. A screen without a bar hosts pins in a temporary overlay with no edge strip or reserved space. Pins there stay within Windows’ work area as the taskbar moves. The last pin to leave releases the overlay after the drag ends. On release it
+Its island comes out from under it and returns to the bar (`Surface::split`), and the panel makes up for the way to the pointer on a spring
+(`Glass::catch_up`). Put back or unpinned, it goes into its island the same way (`merge`).
+*Hide the island of a pinned panel* is on by default (`State::island_away`): an island whose panel is somewhere else is left out, and the
+panel turns back into it. The clock island opens several panels and stays. The pill comes out for what its panel does not show.
+Panels that float leave the bar as it is.
+The panel follows the pointer in the units of each connected screen. A screen without a bar hosts pins in a temporary overlay with no edge strip or reserved space. Pins there stay within Windows’ work area as the taskbar moves. The last pin to leave releases the overlay after the drag ends. On release it
 snaps to margins, the middle or nearby pins unless Alt is down. A double click on the heading restores the usual position.
 Click the heading to focus the pin. Ctrl+Shift+arrow moves it 16 units. Right-click the heading or press the menu key to
 move it to the next screen, put it back or unpin it.

@@ -1128,6 +1128,7 @@ Loading… = Učitavanje…
 No networks found = Nije pronađena nijedna mreža
 More sources = Dodatni izvori
 Bring pinned panels back = Vrati prikvačene ploče
+Hide the island of a pinned panel = Sakrij otok prikvačene ploče
 When BirdBar starts = Pri pokretanju aplikacije BirdBar
 Move to the other screen = Premjesti na drugi zaslon
 Back to its place = Vrati na mjesto

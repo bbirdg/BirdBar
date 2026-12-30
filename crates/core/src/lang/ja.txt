@@ -1124,6 +1124,7 @@ Loading… = 読み込み中…
 No networks found = ネットワークが見つかりません
 More sources = ほかの取得元
 Bring pinned panels back = ピン留めしたパネルを復元
+Hide the island of a pinned panel = ピン留めしたパネルのアイランドを隠す
 When BirdBar starts = BirdBar の起動時
 Move to the other screen = 別の画面に移動
 Back to its place = 元の位置に戻す

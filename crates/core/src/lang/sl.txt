@@ -1127,6 +1127,7 @@ Loading… = Nalaganje…
 No networks found = Ni najdenih omrežij
 More sources = Več virov
 Bring pinned panels back = Obnovi pripete plošče
+Hide the island of a pinned panel = Skrij otok pripete plošče
 When BirdBar starts = Ob zagonu aplikacije BirdBar
 Move to the other screen = Premakni na drugi zaslon
 Back to its place = Vrni na mesto

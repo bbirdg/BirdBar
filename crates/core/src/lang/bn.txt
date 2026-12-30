@@ -1124,6 +1124,7 @@ Loading… = লোড হচ্ছে…
 No networks found = কোনো নেটওয়ার্ক পাওয়া যায়নি
 More sources = আরও উৎস
 Bring pinned panels back = পিন করা প্যানেল ফিরিয়ে আনো
+Hide the island of a pinned panel = পিন করা প্যানেলের আইল্যান্ড লুকাও
 When BirdBar starts = BirdBar চালু হলে
 Move to the other screen = অন্য স্ক্রিনে নাও
 Back to its place = আগের জায়গায় ফেরাও

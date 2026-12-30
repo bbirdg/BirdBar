@@ -1130,6 +1130,7 @@ Loading… = در حال بارگیری…
 No networks found = شبکه‌ای پیدا نشد
 More sources = منابع بیشتر
 Bring pinned panels back = بازیابی پنل‌های پین‌شده
+Hide the island of a pinned panel = پنهان کردن جزیرهٔ پنل پین‌شده
 When BirdBar starts = هنگام اجرای BirdBar
 Move to the other screen = انتقال به نمایشگر دیگر
 Back to its place = بازگشت به جای قبلی

@@ -1124,6 +1124,7 @@ Loading… = 載入中…
 No networks found = 找不到網路
 More sources = 更多來源
 Bring pinned panels back = 還原已釘選的面板
+Hide the island of a pinned panel = 隱藏已釘選面板的區塊
 When BirdBar starts = BirdBar 啟動時
 Move to the other screen = 移到另一個螢幕
 Back to its place = 移回原位

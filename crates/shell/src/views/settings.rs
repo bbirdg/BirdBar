@@ -489,6 +489,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.apps_on",
             "bar.floating_panels",
             "bar.restore_panels",
+            "bar.hide_pinned",
             "bar.hide",
             "bar.edge_glow",
             "bar.line",
@@ -863,6 +864,9 @@ fn bar(l: &mut List) {
         l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
     }
     l.toggle(tr("Bring pinned panels back"), tr("When BirdBar starts"), cfg.bar.restore_panels, |c| c.bar.restore_panels ^= true);
+    if l.find.is_some() || !cfg.bar.floats() {
+        l.toggle(tr("Hide the island of a pinned panel"), "", cfg.bar.hide_pinned, |c| c.bar.hide_pinned ^= true);
+    }
     l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
 }
 

@@ -1125,6 +1125,7 @@ Loading… = Φόρτωση…
 No networks found = Δεν βρέθηκαν δίκτυα
 More sources = Περισσότερες πηγές
 Bring pinned panels back = Επαναφορά καρφιτσωμένων πινάκων
+Hide the island of a pinned panel = Απόκρυψη του νησιού ενός καρφιτσωμένου πίνακα
 When BirdBar starts = Κατά την εκκίνηση του BirdBar
 Move to the other screen = Μετακίνηση στην άλλη οθόνη
 Back to its place = Επιστροφή στη θέση του

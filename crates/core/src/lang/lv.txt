@@ -1127,6 +1127,7 @@ Loading… = Notiek ielāde…
 No networks found = Nav atrasts neviens tīkls
 More sources = Vairāk avotu
 Bring pinned panels back = Atjaunot piespraustos paneļus
+Hide the island of a pinned panel = Paslēpt piesprausta paneļa salu
 When BirdBar starts = Kad startē BirdBar
 Move to the other screen = Pārvietot uz otru ekrānu
 Back to its place = Atpakaļ savā vietā

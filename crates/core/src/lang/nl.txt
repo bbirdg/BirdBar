@@ -1126,6 +1126,7 @@ Loading… = Laden…
 No networks found = Geen netwerken gevonden
 More sources = Meer bronnen
 Bring pinned panels back = Vastgemaakte panelen herstellen
+Hide the island of a pinned panel = Eiland van een vastgemaakt paneel verbergen
 When BirdBar starts = Als BirdBar start
 Move to the other screen = Naar het andere scherm verplaatsen
 Back to its place = Terug naar de vorige plek

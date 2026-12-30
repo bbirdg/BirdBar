@@ -2912,9 +2912,14 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        let full: Vec<isize> = self.screens.iter().map(|s| s.m.id).filter(|id| if self.game { taken(&self.covered, *id) } else { self.covered.contains(id) }).collect();
+        if self.st.full != full {
+            self.st.full = full;
+            self.dirty |= topic::VIEW;
+        }
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
-            let full = if self.game { taken(&self.covered, id) } else { self.covered.contains(&id) };
+            let full = self.st.full.contains(&id);
             if self.screens[n].keep_off(&self.st, full) {
                 self.dirty |= topic::CLOCK;
             }

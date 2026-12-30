@@ -1125,6 +1125,7 @@ Loading… = Carregando…
 No networks found = Nenhuma rede encontrada
 More sources = Mais fontes
 Bring pinned panels back = Restaurar painéis fixados
+Hide the island of a pinned panel = Ocultar a ilha de um painel fixado
 When BirdBar starts = Ao iniciar o BirdBar
 Move to the other screen = Mover para a outra tela
 Back to its place = Voltar ao lugar

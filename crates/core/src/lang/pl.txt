@@ -1120,6 +1120,7 @@ Found settings = Znalezione ustawienia
 Loading… = Wczytywanie…
 No networks found = Nie znaleziono sieci
 Bring pinned panels back = Przywracaj przypięte panele
+Hide the island of a pinned panel = Ukrywaj wyspę przypiętego panelu
 When BirdBar starts = Przy uruchomieniu BirdBar
 Move to the other screen = Przenieś na drugi ekran
 Back to its place = Przywróć położenie

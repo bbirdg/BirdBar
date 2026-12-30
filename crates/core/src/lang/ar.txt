@@ -1130,6 +1130,7 @@ Found settings = الإعدادات المطابقة
 Loading… = جارٍ التحميل…
 No networks found = لم يُعثر على شبكات
 Bring pinned panels back = استعادة اللوحات المثبتة
+Hide the island of a pinned panel = إخفاء جزيرة اللوحة المثبتة
 When BirdBar starts = عند بدء تشغيل BirdBar
 Move to the other screen = نقل إلى الشاشة الأخرى
 Back to its place = إعادة إلى مكانها

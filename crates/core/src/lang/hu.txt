@@ -1122,6 +1122,7 @@ Loading… = Betöltés…
 No networks found = Nem található hálózat
 More sources = További források
 Bring pinned panels back = Kitűzött panelek visszaállítása
+Hide the island of a pinned panel = Kitűzött panel szigetének elrejtése
 When BirdBar starts = A BirdBar indításakor
 Move to the other screen = Áthelyezés a másik képernyőre
 Back to its place = Vissza a helyére

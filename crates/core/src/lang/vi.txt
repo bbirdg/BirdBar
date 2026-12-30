@@ -1126,6 +1126,7 @@ Loading… = Đang tải…
 No networks found = Không tìm thấy mạng nào
 More sources = Nguồn khác
 Bring pinned panels back = Khôi phục các bảng đã ghim
+Hide the island of a pinned panel = Ẩn tiện ích của bảng đã ghim
 When BirdBar starts = Khi BirdBar khởi động
 Move to the other screen = Chuyển sang màn hình khác
 Back to its place = Về vị trí cũ

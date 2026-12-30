@@ -911,6 +911,8 @@ pub struct State {
     pub pinned: Vec<crate::overlay::Panel>,
     /// All screens with a bar.
     pub bars: Vec<isize>,
+    /// Those where something full screen covers the panels.
+    pub full: Vec<isize>,
     /// Local work areas of screens hosting panels without a bar.
     pub work: HashMap<isize, smooth_core::Rect>,
     /// All that are connected, the main one first, with a bar or without.
@@ -1118,6 +1120,7 @@ impl State {
             start_on: None,
             pinned: vec![],
             bars: vec![],
+            full: vec![],
             work: HashMap::new(),
             displays: vec![],
             only: None,
@@ -1650,9 +1653,40 @@ impl State {
         let more = what != self.pill_rest() || news || self.keys.is_some_and(|k| k.monitor == monitor);
         self.cfg.bar.edge.upright() && what != Pill::Idle && more && self.no_place.get() != Some(monitor)
     }
-    /// Whether the pill stays off the bar, as it has nothing to say.
+    /// Whether the pill stays off the bar, as it has nothing to say, or nothing that a pinned panel does not show already.
     pub fn pill_away(&self, monitor: isize) -> bool {
-        self.cfg.pill.at_rest == AtRest::Nothing && self.pill(monitor) == Pill::Idle
+        let home = &self.cfg.home;
+        let told = |says: &Pill| {
+            self.moved(monitor).any(|p| match (&p.what, says) {
+                (What::Home | What::Player, Pill::Idle) | (What::Player, Pill::Media) => true,
+                (What::Home, Pill::Media) => home.media,
+                (What::Home, Pill::Timer) => home.timer,
+                (What::Home, Pill::Next(..)) => home.calendar,
+                _ => false,
+            })
+        };
+        let now = self.pill(monitor);
+        // A new song must not hide a timer that is there before and after it.
+        now == Pill::Idle && self.cfg.pill.at_rest == AtRest::Nothing || told(&now) && told(&self.pill_rest())
+    }
+    /// The pinned panels that are not in the place of their island, seen from the bar of a screen. One that is on a screen
+    /// without a bar has left them all. One behind something full screen cannot be seen, so its island is needed.
+    fn moved(&self, monitor: isize) -> impl Iterator<Item = &crate::overlay::Panel> {
+        let away = move |p: &&crate::overlay::Panel| !matches!(p.hold, crate::overlay::Hold::Island(_)) && !self.full.contains(&p.monitor) && (p.monitor == monitor || !self.bars.contains(&p.monitor));
+        self.pinned.iter().filter(|_| self.cfg.bar.hide_pinned && !self.cfg.bar.floats()).filter(away)
+    }
+    /// Whether an island is left out because all that it stands for is in a pinned panel. The clock and its neighbours open
+    /// several panels, so they stay.
+    pub fn island_away(&self, i: Island, monitor: isize) -> bool {
+        i == Island::Pill && self.pill_away(monitor)
+            || self.moved(monitor).any(|p| {
+                let shown = match p.what {
+                    What::Joined(k) if self.cfg.bar.glass(k) == i => self.parts_on(k, p.monitor),
+                    What::Widget(k) if self.cfg.bar.glass(k) == i => vec![k],
+                    _ => return false,
+                };
+                self.parts_on(i, monitor).iter().all(|part| shown.contains(part))
+            })
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
@@ -2172,6 +2206,60 @@ pub mod tests {
         assert!(st.pill_away(0));
         st.volume_until = Some(Instant::now() + Duration::from_secs(60));
         assert!(!st.pill_away(0));
+    }
+    #[test]
+    fn an_island_is_left_out_only_while_its_panel_shows_all_of_it() {
+        use crate::overlay::{Hold, Panel};
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.bars = vec![1, 2];
+        let seated = Hold::Island(Default::default());
+        let pin = |what, monitor, hold| vec![Panel { hold, ..Panel::new(what, monitor, Default::default()) }];
+        let gone = |st: &State| [1, 2].map(|m| Island::ALL.iter().copied().filter(|i| st.island_away(*i, m)).collect::<Vec<_>>());
+        let at = Hold::At(Default::default());
+        for (what, i) in [(What::Home, Island::Pill), (What::Player, Island::Pill), (What::Widget(Island::Cpu), Island::Cpu)] {
+            st.pinned = pin(what.clone(), 1, seated);
+            assert_eq!(gone(&st), [vec![], vec![]], "the panel is in its place");
+            for hold in [Hold::Free, at, Hold::Placed(smooth_core::layout::Anchor { right: false, bottom: false, x: 0.0, y: 0.0 })] {
+                st.pinned = pin(what.clone(), 1, hold);
+                assert_eq!(gone(&st), [vec![i], vec![]], "{what:?}");
+                st.pinned[0].monitor = 3;
+                assert_eq!(gone(&st), [vec![i], vec![i]], "a screen without a bar");
+                st.full = vec![3];
+                assert_eq!(gone(&st), [vec![], vec![]], "nobody can see the panel");
+                st.full.clear();
+            }
+        }
+        for what in [What::Calendar, What::Weather, What::Quick(crate::state::Quick::Main), What::Thermometer] {
+            st.pinned = pin(what, 1, at);
+            assert_eq!(gone(&st), [vec![], vec![]], "their islands do more");
+        }
+        st.cfg.bar.join(Island::Memory, Island::Cpu);
+        st.pinned = pin(What::Widget(Island::Memory), 1, at);
+        assert_eq!(gone(&st)[0], [], "the other part has no panel");
+        st.pinned = pin(What::Joined(Island::Memory), 1, at);
+        assert_eq!(gone(&st)[0], [Island::Memory]);
+        st.pinned[0].monitor = 3;
+        st.displays = [1, 2, 3].map(|monitor| Display { monitor, key: monitor.to_string(), name: String::new() }).into();
+        st.cfg.bar.on_screen("3", |s| s.without.push(Island::Cpu));
+        assert_eq!(gone(&st)[0], [], "the panel leaves a part out over there");
+        // The pill still tells what is new, and what the panel does not show.
+        st.pinned = pin(What::Player, 1, at);
+        st.track = Some(track("player", true));
+        assert!(st.pill_away(1));
+        st.pinned = pin(What::Home, 1, at);
+        assert!(st.pill_away(1));
+        st.cfg.home.media = false;
+        assert!(!st.pill_away(1), "Home has no music here");
+        st.pinned = pin(What::Player, 1, at);
+        assert!(st.pill_away(1));
+        st.volume_until = Some(Instant::now() + Duration::from_secs(60));
+        assert!(!st.pill_away(1));
+        st.volume_until = None;
+        st.cfg.bar.floating_panels = true;
+        assert!(!st.pill_away(1), "these never move the bar");
+        st.cfg.bar.floating_panels = false;
+        st.cfg.bar.hide_pinned = false;
+        assert!(!st.pill_away(1));
     }
     #[test]
     fn previews_can_be_kept_for_apps_with_several_windows() {

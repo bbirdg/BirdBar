@@ -806,15 +806,21 @@ impl Overlay {
         // The point of a place that is closest to the edge.
         let grow = edge.anchor();
         let foot = |r: Rect| (r.x + r.w * grow.0, r.y + r.h * grow.1);
-        // Beside an upright bar a panel comes out of its island and goes back into it.
         let (side, scale) = (self.side, self.scale);
-        let source = |w: &What, bar: &[(Island, Surface)]| {
-            let i = panel_owner(w).map(|i| st.cfg.bar.glass(i)).filter(|i| edge.upright() && *w != What::Start && side.shows(*i))?;
-            let r = bar.iter().find(|b| b.0 == i).map(|b| b.1.rect)?;
-            Some(Shape { rect: px(r, scale), radius: views::radius(st, &What::Island(i), (r.w, r.h)) * scale })
+        let shape = |i: Island, r: Rect| Shape { rect: px(r, scale), radius: views::radius(st, &What::Island(i), (r.w, r.h)) * scale };
+        let home = |w: &What, bar: &[(Island, Surface)]| {
+            let i = panel_owner(w).map(|i| st.cfg.bar.glass(i)).filter(|i| side.shows(*i))?;
+            bar.iter().find(|b| b.0 == i).map(|b| shape(i, b.1.rect))
         };
+        // Beside an upright bar a panel comes out of its island and goes back into it.
+        let source = |w: &What, bar: &[(Island, Surface)]| home(w, bar).filter(|_| edge.upright() && *w != What::Start);
+        // The part of a panel that lies on the bar. An island comes out of it when the panel is taken away, and goes into it
+        // when the panel comes back.
+        let base = |i: Island, r: Rect, panel: Rect| shape(i, rect(panel.x, r.y, panel.w, r.h));
+        let taken_from = self.seat.filter(|s| here.iter().any(|p| st.pin_no(&p.what) == Some(s.1))).and_then(|(i, no)| Some((i, self.surface(Slot::Pin(no))?.rect)));
         let source_was = panel.as_ref().and_then(|p| source(&p.what, &self.bar));
         let mut old = std::mem::take(&mut self.bar);
+        self.return_pins(&places, &mut old, st)?;
         self.change_seat(seated.map(|(i, no, _)| (i, no)), &mut old, st)?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
@@ -867,13 +873,21 @@ impl Overlay {
                 None => {
                     // Over the edge, as when it comes alone, once the others have begun to make room.
                     let slides = *i == Island::Pill && what == What::Island(*i);
+                    let from = taken_from.filter(|t| t.0 == *i && self.side.shows(*i)).map(|t| base(*i, *r, t.1));
                     let make = || -> Result<(Surface, Carrier)> {
                         let s = Surface::new(&cx, &self.style, size, &what, *r, grow)?;
                         let c = Carrier::new(&self.gfx, &s.glass)?;
-                        self.bars.Children()?.InsertAtTop(&c.visual)?;
+                        if from.is_some() {
+                            self.bars.Children()?.InsertBelow(&c.visual, &self.below)?;
+                        } else {
+                            self.bars.Children()?.InsertAtTop(&c.visual)?;
+                        }
                         Ok((s, c))
                     };
                     let enter = |s: &Surface, c: &Carrier| -> Result<()> {
+                        if let Some(from) = from {
+                            return s.split(&cx, from);
+                        }
                         if first || slides || !self.side.shows(*i) {
                             c.stow()?;
                             s.glass.show()?;
@@ -900,10 +914,16 @@ impl Overlay {
             self.freshen();
         }
         for (i, s) in old {
-            note(s.glass.pop_out(motion.popover()));
             let c = self.carriers.iter().position(|c| c.0 == i).map(|k| self.carriers.remove(k).1);
-            if let (Island::Pill, Some(c)) = (i, &c) {
-                note(c.leave(self.away(st, s.rect, 0.0, 0.72), motion.sink(), Duration::ZERO, motion.popover(), None));
+            if let (Some((_, _, panel)), Some(c)) = (seated.filter(|x| x.0 == i), &c) {
+                self.bars.Children()?.Remove(&c.visual)?;
+                self.bars.Children()?.InsertBelow(&c.visual, &self.below)?;
+                note(s.merge(motion, base(i, s.rect, panel), motion.panel()));
+            } else {
+                note(s.glass.pop_out(motion.popover()));
+                if let (Island::Pill, Some(c)) = (i, &c) {
+                    note(c.leave(self.away(st, s.rect, 0.0, 0.72), motion.sink(), Duration::ZERO, motion.popover(), None));
+                }
             }
             self.leaving.push((s, c));
         }
@@ -942,8 +962,13 @@ impl Overlay {
             match old.iter().position(|s| s.0 == no) {
                 Some(k) => {
                     let (_, mut s) = old.remove(k);
+                    // The pointer has just taken it, or goes on with it.
                     let held = matches!(p.hold, Hold::At(_));
+                    let was = (held && s.rect != r).then(|| s.glass.shape(Instant::now()));
                     s.update(&cx, &p.what, r, dirty, if held { None } else { motion.panel() })?;
+                    if let Some(was) = was {
+                        s.glass.catch_up(was, motion.follow())?;
+                    }
                     if next_top == Some(no) && top != next_top {
                         self.below.Children()?.Remove(&s.glass.root)?;
                         self.below.Children()?.InsertAtTop(&s.glass.root)?;
@@ -953,19 +978,20 @@ impl Overlay {
                 None => {
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, grow)?;
                     self.below.Children()?.InsertAtTop(&s.glass.root)?;
-                    // The same pin on another screen or after a restart is already open.
-                    s.glass.show()?;
+                    s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover())?;
                     self.pins.push((no, s));
                 }
             }
         }
         for (no, s) in old {
             self.below.Children()?.Remove(&s.glass.root)?;
-            if st.pinned.iter().any(|p| p.monitor != self.m.id && st.pin_no(&p.what) == Some(no)) {
-                continue;
-            }
             self.panels.Children()?.InsertAtBottom(&s.glass.root)?;
-            s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+            // One that is closed goes back into its island. The others are on another screen now, or have to hide.
+            let closed = st.pin_index(no).is_none();
+            match home(&s.what, &self.bar).filter(|_| closed && (edge.upright() || !floats(st, &s.what))) {
+                Some(to) => s.merge(motion, to, motion.retreat())?,
+                None => s.glass.pop_out(motion.popover().mul_f32(0.8))?,
+            }
             self.leaving.push((s, None));
         }
 
@@ -1088,24 +1114,29 @@ impl Overlay {
         failed
     }
 
-    fn change_seat(&mut self, seat: Option<(Island, u8)>, bar: &mut Vec<(Island, Surface)>, st: &State) -> Result<()> {
-        let was = std::mem::replace(&mut self.seat, seat);
-        if was == seat {
-            return Ok(());
-        }
-        if let Some((i, no)) = was {
-            let pinned = st.pinned.iter().any(|p| p.monitor == self.m.id && st.pin_no(&p.what) == Some(no));
-            if let Some(k) = self.pins.iter().position(|p| p.0 == no).filter(|_| !pinned && bar.iter().all(|b| b.0 != i)) {
-                let (_, s) = self.pins.remove(k);
-                self.below.Children()?.Remove(&s.glass.root)?;
-                let c = Carrier::new(&self.gfx, &s.glass)?;
-                self.bars.Children()?.InsertAtTop(&c.visual)?;
-                if !self.side.shows(i) {
-                    c.stow()?;
-                }
-                self.carriers.push((i, c));
-                bar.push((i, s));
+    /// A panel that is no longer pinned here turns into its island, if that comes back to the bar.
+    fn return_pins(&mut self, places: &[(Island, Rect)], bar: &mut Vec<(Island, Surface)>, st: &State) -> Result<()> {
+        for (i, _) in places {
+            let back = |(no, s): &(u8, Surface)| {
+                let pinned = st.pinned.iter().any(|p| p.monitor == self.m.id && st.pin_no(&p.what) == Some(*no));
+                !pinned && panel_owner(&s.what).map(|o| st.cfg.bar.glass(o)) == Some(*i)
+            };
+            let Some(k) = self.pins.iter().position(back).filter(|_| bar.iter().all(|b| b.0 != *i)) else { continue };
+            let (_, s) = self.pins.remove(k);
+            self.below.Children()?.Remove(&s.glass.root)?;
+            let c = Carrier::new(&self.gfx, &s.glass)?;
+            self.bars.Children()?.InsertAtTop(&c.visual)?;
+            if !self.side.shows(*i) {
+                c.stow()?;
             }
+            self.carriers.push((*i, c));
+            bar.push((*i, s));
+        }
+        Ok(())
+    }
+    fn change_seat(&mut self, seat: Option<(Island, u8)>, bar: &mut Vec<(Island, Surface)>, st: &State) -> Result<()> {
+        if std::mem::replace(&mut self.seat, seat) == seat {
+            return Ok(());
         }
         if let Some((i, no)) = seat {
             let open = |s: &Surface| st.pin_no(&s.what) == Some(no);

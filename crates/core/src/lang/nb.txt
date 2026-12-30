@@ -1126,6 +1126,7 @@ Loading… = Laster inn…
 No networks found = Fant ingen nettverk
 More sources = Flere kilder
 Bring pinned panels back = Gjenopprett festede paneler
+Hide the island of a pinned panel = Skjul øyen til et festet panel
 When BirdBar starts = Når BirdBar starter
 Move to the other screen = Flytt til den andre skjermen
 Back to its place = Tilbake på plass

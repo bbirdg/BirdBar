@@ -1127,6 +1127,7 @@ Loading… = Načítava sa…
 No networks found = Nenašli sa žiadne siete
 More sources = Ďalšie zdroje
 Bring pinned panels back = Obnoviť pripnuté panely
+Hide the island of a pinned panel = Skryť ostrovček pripnutého panela
 When BirdBar starts = Pri spustení aplikácie BirdBar
 Move to the other screen = Presunúť na druhú obrazovku
 Back to its place = Vrátiť na miesto

@@ -1124,6 +1124,7 @@ Loading… = 正在加载…
 No networks found = 未找到网络
 More sources = 更多来源
 Bring pinned panels back = 恢复已固定的面板
+Hide the island of a pinned panel = 隐藏已固定面板的组件
 When BirdBar starts = BirdBar 启动时
 Move to the other screen = 移到另一块屏幕
 Back to its place = 移回原位

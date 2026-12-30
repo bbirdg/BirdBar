@@ -1127,6 +1127,7 @@ Loading… = Įkeliama…
 No networks found = Tinklų nerasta
 More sources = Daugiau šaltinių
 Bring pinned panels back = Grąžinti prisegtus skydelius
+Hide the island of a pinned panel = Slėpti prisegto skydelio salą
 When BirdBar starts = Kai paleidžiama „BirdBar“
 Move to the other screen = Perkelti į kitą ekraną
 Back to its place = Grąžinti į vietą

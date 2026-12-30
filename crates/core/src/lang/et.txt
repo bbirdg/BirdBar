@@ -1125,6 +1125,7 @@ Loading… = Laadimine…
 No networks found = Võrke ei leitud
 More sources = Veel allikaid
 Bring pinned panels back = Taasta kinnitatud paneelid
+Hide the island of a pinned panel = Peida kinnitatud paneeli saar
 When BirdBar starts = BirdBari käivitumisel
 Move to the other screen = Teisalda teisele ekraanile
 Back to its place = Tagasi oma kohale

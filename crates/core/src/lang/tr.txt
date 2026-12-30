@@ -1125,6 +1125,7 @@ Loading… = Yükleniyor…
 No networks found = Ağ bulunamadı
 More sources = Diğer kaynaklar
 Bring pinned panels back = Sabitlenen panelleri geri getir
+Hide the island of a pinned panel = Sabitlenen panelin adasını gizle
 When BirdBar starts = BirdBar başladığında
 Move to the other screen = Diğer ekrana taşı
 Back to its place = Yerine geri taşı
