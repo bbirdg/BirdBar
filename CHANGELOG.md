@@ -2,6 +2,27 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.7.0
+
+### New
+
+- **Prayer times** on the bar: the next prayer, and the whole day with a click. Turn them on under Islands
+- The pill reminds you when it is time to pray, or up to 30 minutes before
+- Times follow your town's country. You can change the method and adjust each prayer
+- The pill can show the next prayer while nothing is going on
+
+### Fixed
+
+- Event reminders no longer get lost while the clock shows seconds
+
+### العربية
+
+- **مواقيت الصلاة** على الشريط: الصلاة القادمة، ومواقيت اليوم كاملة بنقرة. فعّلها من **أجزاء الشريط** في الإعدادات
+- تذكّرك الكبسولة عند دخول وقت الصلاة، أو قبله بمدة تصل إلى 30 دقيقة
+- المواقيت حسب بلد مدينتك، ويمكنك تغيير طريقة الحساب وتعديل كل صلاة
+- يمكن للكبسولة عرض الصلاة القادمة عندما لا يحدث شيء
+- لم تعد تذكيرات المواعيد تضيع عند إظهار الثواني في الساعة
+
 ## BirdBar 1.6.3
 
 ### New
