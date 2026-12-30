@@ -2,6 +2,16 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.6.2
+
+### Better
+
+- The logo stays upright when Start opens, and its wing turns blue
+
+### العربية
+
+- الشعار يبقى مستقيمًا عند فتح قائمة ابدأ، ويصبح جناحه أزرق
+
 ## BirdBar 1.6.1
 
 ### Better
