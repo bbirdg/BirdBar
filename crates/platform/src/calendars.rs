@@ -17,6 +17,8 @@ type Format = unsafe extern "C" fn(Handle, f64, *mut u16, i32, *mut c_void, *mut
 type OpenWays = unsafe extern "C" fn(*const i8, *mut i32) -> Handle;
 type BestWay = unsafe extern "C" fn(Handle, *const u16, i32, *mut u16, i32, *mut i32) -> i32;
 type Close = unsafe extern "C" fn(Handle);
+/// `uloc_getDisplayCountry`.
+type Country = unsafe extern "C" fn(*const i8, *const i8, *mut u16, i32, *mut i32) -> i32;
 
 struct Icu {
     open: Open,
@@ -24,6 +26,7 @@ struct Icu {
     open_ways: OpenWays,
     best_way: BestWay,
     close_ways: Close,
+    country: Country,
 }
 fn icu() -> Option<&'static Icu> {
     static ICU: OnceLock<Option<Icu>> = OnceLock::new();
@@ -36,6 +39,7 @@ fn icu() -> Option<&'static Icu> {
             open_ways: std::mem::transmute::<Any, OpenWays>(GetProcAddress(m, s!("udatpg_open"))?),
             best_way: std::mem::transmute::<Any, BestWay>(GetProcAddress(m, s!("udatpg_getBestPattern"))?),
             close_ways: std::mem::transmute::<Any, Close>(GetProcAddress(m, s!("udatpg_close"))?),
+            country: std::mem::transmute::<Any, Country>(GetProcAddress(m, s!("uloc_getDisplayCountry"))?),
         })
     };
     ICU.get_or_init(load).as_ref()
@@ -118,6 +122,13 @@ pub fn day(of: Calendar, day: Date) -> Option<Rc<Day>> {
     })
 }
 
+/// What a country is called in the language in use, by its two letters.
+pub fn country(code: &str) -> Option<String> {
+    let icu = icu()?;
+    let (place, tag) = (CString::new(format!("und_{code}")).ok()?, CString::new(i18n::tag().replace('-', "_")).ok()?);
+    written(|b, len, status| unsafe { (icu.country)(place.as_ptr(), tag.as_ptr(), b, len, status) }).filter(|name| !name.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,7 +141,11 @@ mod tests {
         assert_eq!(on(Calendar::Persian, 2026, 5, 14).digits, "2/24/1405");
         // A year with a day more at its end.
         assert_eq!([20, 21].map(|d| on(Calendar::Persian, 2025, 3, d).full), ["Esfand 30", "Farvardin 1"]);
-        assert_eq!(on(Calendar::Islamic, 2026, 5, 14).number, "27");
+        let of = on(Calendar::Islamic, 2026, 5, 14);
+        assert_eq!((of.number.as_str(), of.nth.as_str()), ("27", "11"));
+        // The first and the last day of Ramadan 1447 and those next to them.
+        assert_eq!([(2, 17), (2, 18), (3, 19), (3, 20)].map(|(m, d)| on(Calendar::Islamic, 2026, m, d).nth), ["8", "9", "9", "10"]);
+        assert_eq!(["JO", "SA"].map(country), ["Jordan", "Saudi Arabia"].map(|c| Some(c.into())));
         assert_eq!(on(Calendar::Hebrew, 2026, 5, 14).full, "27 Iyar");
         assert_eq!(on(Calendar::Korean, 2026, 5, 14).full, "3월 28일");
         assert_eq!(on(Calendar::Gregorian, 2026, 5, 14).full, "May 14");

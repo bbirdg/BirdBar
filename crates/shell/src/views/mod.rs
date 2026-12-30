@@ -8,6 +8,7 @@ pub mod menu;
 pub mod note;
 pub mod pc_alerts;
 pub mod playlists;
+pub mod prayers;
 pub mod quick;
 pub mod settings;
 pub mod start;
@@ -127,6 +128,7 @@ fn single_topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Island(I::Batteries) | What::Widget(I::Batteries) => NET,
+        What::Island(I::Prayers) | What::Widget(I::Prayers) => CLOCK | VIEW,
         What::Joined(_) | What::Widget(_) => VIEW,
         What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Player => MEDIA | SOUND | ICONS | VIEW | EDIT,
@@ -147,7 +149,7 @@ fn single_topics(w: &What) -> u32 {
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
         What::Note => NOTES | ICONS,
-        What::Settings(Page::Islands) => CPU | NET | VIEW | EDIT | ICONS | UPDATE | PLAYERS,
+        What::Settings(Page::Islands) => CPU | NET | CLOCK | VIEW | EDIT | ICONS | UPDATE | PLAYERS,
         What::Settings(Page::Ai) => VIEW | EDIT | ICONS | LIMITS | CLOCK,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE | PLAYERS,
     }

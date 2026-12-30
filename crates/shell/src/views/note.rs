@@ -23,6 +23,7 @@ pub fn whole(t: &Toast) -> (String, Act) {
         To::File(p) if smooth_core::downloads::starts_something(p) => Act::Reveal(p.clone()),
         To::File(p) => Act::Url(p.clone()),
         To::Thermometer => Act::Open(What::Thermometer),
+        To::Prayer => Act::Open(What::Widget(smooth_core::config::Island::Prayers)),
         To::PcAlerts => Act::PcAlerts,
         To::Update => Act::Open(What::Update),
     };

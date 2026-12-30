@@ -1,11 +1,13 @@
 //! Settings. Each page is a list of rows; every change applies at once.
 use super::bar::{limit, utc};
+use super::prayers;
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{capital, english, percent, plural, tr, weekday_alone};
+use smooth_core::prayers::Prayer;
 use smooth_core::release::Version;
 use smooth_core::search::mentions;
 use smooth_core::stash::Stash;
@@ -335,7 +337,7 @@ impl<'u, 'a, 'p> List<'u, 'a, 'p> {
     /// A slider with the number it stands for.
     fn amount(&mut self, title: &str, label: &str, at: f32, slide: Slide) {
         let Some(q) = self.row(title, "", 250.0) else { return };
-        self.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), at, None, title, slide);
+        self.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), at, None, title, slide).detail = label.into();
         let color = self.ui.c.text;
         self.ui.right(label, rect(q.right() - 58.0, q.y, 58.0, q.h), ty::SMALL, 400, color);
     }
@@ -404,11 +406,12 @@ pub fn date_name(st: &State, d: DateShows) -> String {
 }
 
 /// The ways of the pill to rest, with their names.
-pub fn at_rest() -> [(AtRest, &'static str); 6] {
+pub fn at_rest() -> [(AtRest, &'static str); 7] {
     [
         (AtRest::Greeting, tr("Greeting")),
         (AtRest::Date, tr("Date")),
         (AtRest::Weather, tr("Weather")),
+        (AtRest::Prayers, tr("Prayer times")),
         (AtRest::Words, tr("Your own words")),
         (AtRest::Dot, tr("Only a dot")),
         (AtRest::Nothing, tr("Nothing")),
@@ -443,6 +446,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Ai => tr("AI usage"),
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
+        Island::Prayers => tr("Prayer times"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
     }
@@ -517,6 +521,10 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.card",
             "bar.desktops",
             "bar.tray_arrow",
+            "prayers.method",
+            "prayers.hanafi",
+            "prayers.remind_minutes",
+            "prayers.adjust",
         ],
         Page::Status => {
             &["status.seconds", "status.date", "status.two_lines", "status.calendar", "status.hidden", "status.battery_percent", "status.devices", "status.keyboard", "status.keyboard_pill"]
@@ -620,7 +628,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "ai.grouped",
             "ai.warn",
         ],
-        Page::Feeds => &["weather.units", "weather.air"],
+        Page::Feeds => &["weather.show", "weather.units", "weather.air"],
         Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.forget_days", "feeds.remember"],
         Page::About => &["general.updates"],
     }
@@ -1049,6 +1057,28 @@ fn islands(l: &mut List) {
     if l.find.is_some() || cfg.bar.zone(Island::Batteries).is_some() || cfg.status.devices || cfg.pc_alerts.batteries {
         device_batteries(l);
     }
+    if l.find.is_some() || cfg.prays() {
+        prayer_times(l);
+    }
+}
+
+fn prayer_times(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg.prayers;
+    l.section(tr("Prayer times"));
+    let town = st.cfg.weather.town.as_ref().map_or("", |t| t.name.as_str());
+    l.button(tr("Town"), town, tr("Choose"), Act::Open(What::Settings(Page::Feeds)));
+    let widest = Method::ALL.iter().map(|m| l.ui.p.measure(&prayers::method_name(*m), ty::BODY, 600)).fold(0.0, f32::max);
+    let by = if cfg.method == Method::Auto { prayers::method_name(st.method()) } else { String::new() };
+    l.select(tr("Calculation method"), &by, &prayers::method_name(cfg.method), widest, Menu::Method);
+    l.pick(tr("Asr"), "", picks!(cfg.hanafi, prayers.hanafi; tr("Standard") => false, tr("Hanafi") => true));
+    l.pick(tr("Remind before prayers"), tr("Minutes"), picks!(cfg.remind_minutes, prayers.remind_minutes; tr("Off") => -1, "0" => 0, "5" => 5, "10" => 10, "15" => 15, "30" => 30));
+    l.note(tr("If the times of your mosque differ, add or take away minutes here."));
+    for (n, p) in Prayer::FIVE.into_iter().enumerate() {
+        let by = cfg.adjust[n];
+        let label = if by == 0 { "0".into() } else { smooth_core::i18n::together(format!("{by:+} {}", tr("min"))) };
+        l.amount(tr(p.name()), &label, (by as f32 / Prayers::ADJUST_MAX as f32 + 1.0) / 2.0, Slide::Prayer(n));
+    }
 }
 
 fn status(l: &mut List) {
@@ -1070,7 +1100,7 @@ fn status(l: &mut List) {
     }
     l.pick(tr("A click on the clock opens"), "", picks!(cfg.status.calendar, status.calendar; tr("Home") => false, tr("Calendar") => true));
     l.section(tr("On the bar"));
-    if l.find.is_some() || cfg.weather.town.is_some() {
+    if l.find.is_some() || cfg.weather.at().is_some() {
         symbol(l, tr("Weather"), Symbol::Weather);
     }
     symbol(l, tr("Network"), Symbol::Network);
@@ -1113,6 +1143,8 @@ fn pill(l: &mut List) {
     l.select(tr("The pill at rest"), about, label, widest, Menu::AtRest);
     match cfg.pill.at_rest {
         _ if cfg.pill.at_rest == AtRest::Words || l.find.is_some() => l.field(tr("Your own words"), tr("Without any, it greets you"), Field::Words, &super::bar::greeting(st)),
+        AtRest::Prayers if cfg.weather.town.is_none() => l.button(tr("Town"), "", tr("Choose"), Act::Open(What::Settings(Page::Feeds))),
+        AtRest::Weather if cfg.weather.town.is_some() && cfg.weather.at().is_none() => weather_switch(l),
         AtRest::Weather if cfg.weather.town.is_none() => l.button(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), tr("Choose"), Act::Open(What::Settings(Page::Feeds))),
         _ => {}
     }
@@ -1589,6 +1621,10 @@ fn warming(l: &mut List) {
     }
     l.note(tr("Sends one short message to start the 5 hours. Uses a little of your weekly limit."));
 }
+fn weather_switch(l: &mut List) {
+    let on = l.ui.st.cfg.weather.show != Forecast::Off;
+    l.toggle(tr("Weather"), "Open-Meteo", on, |c| c.weather.show = if c.weather.show == Forecast::Off { Forecast::On } else { Forecast::Off });
+}
 fn feeds(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -1596,7 +1632,8 @@ fn feeds(l: &mut List) {
     match &cfg.weather.town {
         Some(t) => l.button(&t.name, &t.region, tr("Remove"), Act::Set(Rc::new(|c| c.weather.town = None))),
         None => {
-            l.field(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), Field::Town, tr("Search for a town"));
+            let sub = if cfg.prays() { "" } else { tr("Weather comes from Open-Meteo once you choose one") };
+            l.field(tr("Town"), sub, Field::Town, tr("Search for a town"));
             for t in st.towns.iter().take(6) {
                 l.button(&t.name, &t.region, tr("Choose"), Act::Town(t.clone()));
             }
@@ -1605,8 +1642,12 @@ fn feeds(l: &mut List) {
             }
         }
     }
+    // Whoever only wants the weather has no other use for a town, and can remove it.
+    if l.find.is_some() || cfg.weather.town.is_some() && (cfg.prays() || cfg.weather.at().is_none()) {
+        weather_switch(l);
+    }
     l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; tr("Automatic") => Units::Auto, "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
-    if l.find.is_some() || cfg.weather.town.is_some() {
+    if l.find.is_some() || cfg.weather.at().is_some() {
         l.toggle(tr("Air quality"), tr("With °C by the European index, with °F by the American one"), cfg.weather.air, |c| c.weather.air ^= true);
     }
     l.section(tr("Calendars"));

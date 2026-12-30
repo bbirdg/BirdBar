@@ -32,7 +32,7 @@ If *Windows protected your PC* appears, press **More info**, then **Run anyway**
 - **Batteries** of a wireless mouse, keyboard or headset (Logitech and Bluetooth)
 - **What you copied**: texts, pictures and files, encrypted on this PC
 - **Quick settings**: Wi-Fi, Bluetooth, brightness, night light, and a volume for each app
-- **Calendar, to-do list, weather, notifications** and a focus timer
+- **Calendar, prayer times, to-do list, weather, notifications** and a focus timer
 - **Arabic and Persian** run from right to left, in search and dates too
 
 ![Dark, with AI usage and a Spotify playlist](docs/images/dark.png)

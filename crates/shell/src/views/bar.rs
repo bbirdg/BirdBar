@@ -1,5 +1,5 @@
 //! The bar: the islands and the pill at rest.
-use super::batteries;
+use super::{batteries, prayers};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
@@ -158,7 +158,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
             Island::ShowDesktop => Some(s.label.clone()),
             // What was left out, and which number it is.
             i if i.meter() && (upright || st.cfg.bar.meters != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
-            Island::ScreenTime | Island::Github if upright => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
+            Island::ScreenTime | Island::Github | Island::Prayers if upright => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
             Island::Pill if st.pill(ctx.monitor) != Pill::Idle => None,
             Island::Pill if st.cfg.pill.at_rest == AtRest::Dot => Some(s.label.clone()),
             Island::Pill if upright => Some(s.detail.clone()),
@@ -280,7 +280,10 @@ fn reading(st: &State, i: Island, monitor: isize) -> String {
             all.join(comma())
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Prayers => prayers::detail(st),
+        Island::Pill if matches!(st.pill(monitor), Pill::Prayer(..)) => prayers::told(st),
         Island::Pill if st.pill(monitor) == Pill::Idle => match &st.weather {
+            _ if st.cfg.pill.at_rest == AtRest::Prayers && st.prayers.is_some() => prayers::detail(st),
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => degrees(st, w.temp) + comma() + super::widgets::sky_name(w.sky),
             _ => resting(st),
         },
@@ -306,6 +309,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (pair(tr("Copy"), &st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.cfg.pill.player { What::Player } else { What::Home })),
+            Pill::Prayer(p, _) => (tr(p.name()).into(), Act::Toggle(What::Widget(Island::Prayers))),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -317,6 +321,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Ai => w("AI usage"),
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
+        Island::Prayers => w("Prayer times"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
@@ -1029,6 +1034,7 @@ fn part_of_bar(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if i < 6 { 3.0 } else { 0.0 });
             }
         }
+        Island::Prayers => prayer(f, st),
         // Only the app used most, and the hours above the minutes.
         Island::ScreenTime if f.down => {
             for (id, _) in st.screen.top(day, 1) {
@@ -1067,6 +1073,32 @@ fn part_of_bar(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         f.sized(&degrees(st, t), &degrees(st, 88.0), ty::BODY, 600, heat_against(&c, t, limit, c.dim));
     }
     f.gap(after);
+}
+
+/// The next prayer and when it is.
+fn prayer(f: &mut Flow, st: &State) {
+    let c = f.c;
+    f.add(16.0, |ui, r| prayers::sign(ui, r, 16.0, c.dim));
+    f.step(8.0);
+    let Some((p, at)) = st.next_prayer() else {
+        // Nobody has said where yet. The panel asks.
+        return f.text(tr("Prayer times"), ty::SMALL, 400, c.dim);
+    };
+    let now = at <= st.utc;
+    let time = prayers::clock(st, at);
+    if f.down {
+        let name = tr(p.name());
+        // `Μαγκρίμπ` is wider than the bar.
+        f.text(name, 10.5 * (42.0 / f.wide(name, 10.5, 400)).min(1.0), 400, if now { c.accent } else { c.dim });
+        // `4:15` above `PM`.
+        for part in time.split(' ') {
+            f.text(part, ty::SMALL, 600, c.text);
+        }
+        return;
+    }
+    f.text(tr(p.name()), ty::BODY, 400, if now { c.accent } else { c.dim });
+    f.gap(6.0);
+    f.text(&time, ty::BODY, 600, c.text);
 }
 
 /// What was done on GitHub today, and how much on each of the last seven days.
@@ -1282,7 +1314,7 @@ pub fn greeting(st: &State) -> String {
 /// What the pill says while nothing is going on.
 fn resting(st: &State) -> String {
     match st.cfg.pill.at_rest {
-        AtRest::Date | AtRest::Weather => smooth_core::i18n::capital(&st.long_date(Date::of(st.now))),
+        AtRest::Date | AtRest::Weather | AtRest::Prayers => smooth_core::i18n::capital(&st.long_date(Date::of(st.now))),
         AtRest::Words if !st.cfg.pill.words.trim().is_empty() => st.cfg.pill.words.trim().into(),
         _ => greeting(st),
     }
@@ -1362,6 +1394,11 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 f.text(&degrees(st, w.temp), 13.5, 600, c.text);
                 f.gap(8.0);
                 f.text(super::widgets::sky_name(w.sky), ty::SMALL, 400, c.dim);
+                f.gap(18.0);
+            }
+            (AtRest::Prayers, _) if st.prayers.is_some() => {
+                f.gap(16.0);
+                prayer(f, st);
                 f.gap(18.0);
             }
             _ => {
@@ -1599,15 +1636,23 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             let Some(Hint { glyph, what, how, .. }) = &st.hint else { return };
             hint(f, *glyph, what, how, wide);
         }
+        Pill::Prayer(p, at) => {
+            f.gap(16.0);
+            f.add(17.0, |ui, r| prayers::sign(ui, r, 17.0, c.accent));
+            f.gap(9.0);
+            f.text(tr(p.name()), ty::BODY, 600, c.text);
+            f.gap(8.0);
+            f.text(&prayers::away(at - st.utc), ty::SMALL, 400, c.dim);
+            f.gap(18.0);
+        }
         Pill::Next(start, title) => {
-            let min = (start - st.now + 59) / 60;
             f.gap(16.0);
             f.icon(g::CALENDAR, 15.0, c.accent);
             f.gap(10.0);
             let w = f.sh.measure(&title, ty::BODY, 600, None).0.min(210.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&title, r, ty::BODY, 600, c.text));
             f.gap(8.0);
-            f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, ty::SMALL, 400, c.dim);
+            f.text(&prayers::away(start - st.now), ty::SMALL, 400, c.dim);
             if let Some(link) = st.call(start) {
                 let w = f.sh.measure(tr("Join"), ty::BODY, 600, None).0.ceil() + 24.0;
                 f.gap(10.0);
@@ -1642,7 +1687,12 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
                 f.text(&degrees(st, w.temp), 13.5, 600, c.text);
                 f.gap(9.0);
             }
-            (AtRest::Weather | AtRest::Date, _) => {
+            (AtRest::Prayers, _) if st.prayers.is_some() => {
+                f.gap(8.0);
+                prayer(f, st);
+                f.gap(9.0);
+            }
+            (AtRest::Weather | AtRest::Date | AtRest::Prayers, _) => {
                 let day = Date::of(st.now);
                 f.gap(8.0);
                 f.text(smooth_core::i18n::weekday_alone(day.weekday()), 11.0, 400, c.dim);
@@ -1708,10 +1758,20 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.sized(&time, &time.replace(|c: char| c.is_ascii_digit(), "0"), ty::SMALL, 600, c.text);
             f.gap(9.0);
         }
-        Pill::Next(start, _) => {
-            let min = (start - st.now + 59) / 60;
+        Pill::Next(..) | Pill::Prayer(..) => {
             f.gap(10.0);
-            f.icon(g::CALENDAR, 15.0, c.accent);
+            let left = match what {
+                Pill::Prayer(_, at) => {
+                    f.add(17.0, |ui, r| prayers::sign(ui, r, 17.0, c.accent));
+                    at - st.utc
+                }
+                Pill::Next(start, _) => {
+                    f.icon(g::CALENDAR, 15.0, c.accent);
+                    start - st.now
+                }
+                _ => return,
+            };
+            let min = (left + 59) / 60;
             f.gap(2.0);
             f.text(&if min > 0 { min.to_string() } else { tr("now").to_string() }, ty::BODY, 600, c.text);
             f.text(if min > 0 { tr("min") } else { "" }, 10.5, 400, c.dim);

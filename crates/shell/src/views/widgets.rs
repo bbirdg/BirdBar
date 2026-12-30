@@ -1,6 +1,6 @@
 //! The panels that open above the smaller islands.
 use super::bar::*;
-use super::batteries;
+use super::{batteries, prayers};
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::{Color, Palette};
@@ -66,6 +66,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (HARDWARE_WIDTH, (PAD * 2.0 + HEADING + disk_height(st) + 40.0).min(max)),
             Island::Ai => (432.0, (PAD * 2.0 + HEADING + if plans(st).next().is_none() && pending(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
+            Island::Prayers => (340.0, PAD * 2.0 + HEADING + prayers::height(st)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
@@ -93,6 +94,7 @@ fn section_height(st: &State, i: Island) -> f32 {
             Island::Disk => disk_height(st),
             Island::Ai => ACCOUNT * (plans(st).count() + pending(st).count()).max(1) as f32,
             Island::ScreenTime => 36.0,
+            Island::Prayers => prayers::PART,
             _ => 0.0,
         }
 }
@@ -120,9 +122,11 @@ fn widget_heading(ui: &mut Ui, a: &mut Rect, i: Island, right: &str, compact: bo
         if i.meter() {
             ui.head_button(&mut h, g::SPEED, tr("Task Manager"), Act::Url(smooth_platform::util::system("taskmgr.exe")));
         }
+        if matches!(i, Island::Ai | Island::Batteries | Island::Prayers) {
+            ui.head_button(&mut h, g::SETTINGS, tr("Settings"), if i == Island::Ai { Act::Open(What::Settings(Page::Ai)) } else { Act::SettingsOf(i) });
+        }
         if matches!(i, Island::Ai | Island::Batteries) {
-            let (settings, refresh) = if i == Island::Ai { (Act::Open(What::Settings(Page::Ai)), Act::AiRefresh) } else { (Act::BatterySettings, Act::BatteryRefresh) };
-            ui.head_button(&mut h, g::SETTINGS, tr("Settings"), settings);
+            let refresh = if i == Island::Ai { Act::AiRefresh } else { Act::BatteryRefresh };
             if waiting {
                 let r = h.cut_right(28.0);
                 h.cut_right(GAP);
@@ -325,6 +329,14 @@ fn widget(ui: &mut Ui, mut a: Rect, i: Island, compact: bool) {
                     ui.right(tr("Not available"), r.cut_right(112.0), ty::SMALL, 400, c.dim);
                 }
                 account_name(ui, p, r.inset(6.0, 0.0), 13.0);
+            }
+        }
+        Island::Prayers => {
+            heading(ui, &mut a, st.cfg.weather.town.as_ref().map_or("", |t| t.name.as_str()));
+            if compact {
+                prayers::part(ui, a);
+            } else {
+                prayers::panel(ui, a);
             }
         }
         Island::ScreenTime if compact => {

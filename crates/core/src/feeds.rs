@@ -8,6 +8,9 @@ use std::path::Path;
 pub struct Town {
     pub name: String,
     pub region: String,
+    /// The two letters of its country, if they are known.
+    #[serde(default)]
+    pub country: String,
     pub lat: f64,
     pub lon: f64,
 }
@@ -34,7 +37,7 @@ pub fn towns(json: &str, typed: &str) -> Vec<Town> {
         .flatten()
         .filter_map(|t| {
             let region = [s(t, "admin1"), s(t, "country")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
-            let town = Town { name: s(t, "name"), region, lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()? };
+            let town = Town { name: s(t, "name"), region, country: s(t, "country_code"), lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()? };
             let kind = s(t, "feature_code");
             let place = kind.is_empty() || kind.starts_with("PPL");
             Some(((!place, plain(&town.name) != name, std::cmp::Reverse(t["population"].as_u64().unwrap_or(0))), town))

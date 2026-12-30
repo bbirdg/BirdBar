@@ -4,7 +4,7 @@ use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::calendars::{self, Day};
 use smooth_core::color::{Color, Contrast, Palette};
-use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Hide, Island, Logo, Previews, Profile, SavingReason, Several, Tool, TrayDrop};
+use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Hide, Island, Logo, Method, Previews, Profile, SavingReason, Several, Tool, TrayDrop};
 use smooth_core::date::{countdown, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -14,6 +14,7 @@ use smooth_core::ics::Event;
 use smooth_core::jumps::Group;
 use smooth_core::lyrics::{self, Line};
 use smooth_core::music::{Access, Item, Place, Song};
+use smooth_core::prayers::{self, Prayer};
 use smooth_core::release::{Release, Version};
 use smooth_core::start::{Folder, StartPins, Tile};
 use smooth_core::stash::{Sort, Stash};
@@ -128,6 +129,8 @@ pub enum Menu {
     Keyboard,
     /// What the pill can show at rest.
     AtRest,
+    /// How the prayer times are worked out.
+    Method,
     /// What the web is searched with.
     Engine,
     /// The drives the disk island can be about.
@@ -248,6 +251,8 @@ pub enum Slide {
     Recent,
     Distance,
     Size,
+    /// The correction of one of the five prayers.
+    Prayer(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -391,7 +396,8 @@ pub enum Act {
     PcAlerts,
     PcDismiss(String),
     BatteryRefresh,
-    BatterySettings,
+    /// The settings of an island, found by its name.
+    SettingsOf(Island),
     AddHelper,
     RemoveHelper,
     NotesDismiss(Vec<u32>),
@@ -561,6 +567,7 @@ pub enum To {
     },
     /// Something in the calendar, with the address if it is a video call.
     Event(Option<String>),
+    Prayer,
 }
 
 /// The batteries of wireless devices.
@@ -676,6 +683,8 @@ pub enum Pill {
     Media,
     /// When it starts, and its title.
     Next(i64, String),
+    /// And when it is, by UTC.
+    Prayer(Prayer, i64),
     Idle,
 }
 
@@ -724,6 +733,8 @@ pub struct State {
     pub accent: Color,
     /// Local time in seconds.
     pub now: i64,
+    /// The same moment by UTC, which knows no summer time.
+    pub utc: i64,
     pub user: String,
     /// The typefaces there are, as of when the list was opened.
     pub fonts: Vec<String>,
@@ -844,6 +855,10 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
     pub tray_drag: Option<TrayDrag>,
 
+    /// As long as there is a town.
+    pub prayers: Option<prayers::Days>,
+    /// The day and the time zone they were worked out for.
+    prayers_for: Option<(Date, String)>,
     pub weather_failed: bool,
     pub weather: Option<Weather>,
     /// The day whose hours the weather shows.
@@ -974,7 +989,8 @@ pub struct NoteRow {
 impl State {
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
-        let now = os::util::local_now();
+        let utc = os::util::now();
+        let now = os::util::to_local(utc);
         State {
             action_center: os::util::win10(),
             pal: Palette::new(true, accent, cfg.look.tint),
@@ -988,6 +1004,7 @@ impl State {
             contrast: None,
             accent,
             now,
+            utc,
             user: String::new(),
             fonts: vec![],
             fonts_pending: false,
@@ -1071,6 +1088,8 @@ impl State {
             bright: None,
             tray: vec![],
             tray_drag: None,
+            prayers: None,
+            prayers_for: None,
             weather_failed: false,
             weather: None,
             forecast: 0,
@@ -1383,7 +1402,7 @@ impl State {
         let monitor = self.displays.iter().find(|d| d.key == saved.screen)?.monitor;
         let what = self.saved_page(saved.kind);
         let no = self.pin_no(&what)?;
-        if self.pin_index(no).is_some() || what == What::Weather && self.cfg.weather.town.is_none() {
+        if self.pin_index(no).is_some() || what == What::Weather && self.cfg.weather.at().is_none() {
             return None;
         }
         let mut p = crate::overlay::Panel::new(what, monitor, Default::default());
@@ -1605,8 +1624,8 @@ impl State {
             Pill::Timer
         } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
             Pill::Media
-        } else if let Some((start, title)) = self.next_event() {
-            Pill::Next(start, title.into())
+        } else if let Some(next) = self.coming() {
+            next
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
         } else if self.music().is_some() && self.gives_way().is_none_or(|t| t > Instant::now()) {
@@ -1620,7 +1639,7 @@ impl State {
     pub fn between_songs(&self, next: Option<&os::media::Track>, open: bool) -> bool {
         let Some(now) = &self.track else { return false };
         let Some(next) = next else { return true };
-        !open && now.playing && !next.playing && now.app == next.app && (self.next_event().is_some() || !self.busy_agents().is_empty())
+        !open && now.playing && !next.playing && now.app == next.app && (self.coming().is_some() || !self.busy_agents().is_empty())
     }
     /// How long the pill shows what has become of the music, if that is news.
     pub fn song_news(&self, next: Option<&os::media::Track>) -> Option<Duration> {
@@ -1641,6 +1660,7 @@ impl State {
             Pill::Timer => self.timer.as_ref().map(|t| format!("timer{}{}", t.focus, t.total)),
             Pill::Agents => self.busy_agents().first().map(|a| format!("{}{}", a.id, a.phase.waits())),
             Pill::Next(start, title) => Some(format!("{start}{title}")),
+            Pill::Prayer(_, at) => Some(format!("prayer{at}")),
             Pill::Media => Some("music".into()),
             _ => None,
         }
@@ -1658,10 +1678,14 @@ impl State {
         let home = &self.cfg.home;
         let told = |says: &Pill| {
             self.moved(monitor).any(|p| match (&p.what, says) {
-                (What::Home | What::Player, Pill::Idle) | (What::Player, Pill::Media) => true,
+                // The pill at rest may be all there is of the prayer times.
+                (What::Home | What::Player, Pill::Idle) => self.cfg.pill.at_rest != AtRest::Prayers,
+                (What::Player, Pill::Media) => true,
                 (What::Home, Pill::Media) => home.media,
                 (What::Home, Pill::Timer) => home.timer,
                 (What::Home, Pill::Next(..)) => home.calendar,
+                (What::Widget(i), Pill::Prayer(..)) => *i == Island::Prayers,
+                (What::Joined(i), Pill::Prayer(..)) => self.parts_on(*i, p.monitor).contains(&Island::Prayers),
                 _ => false,
             })
         };
@@ -1739,6 +1763,50 @@ impl State {
     /// Does any of those on the bar there, or one that only has an icon in the notification area?
     pub fn alerts(&self, monitor: isize) -> bool {
         !self.blinking.is_empty() || self.tasks_on(monitor).iter().any(|t| self.alert(t))
+    }
+    pub fn look_at_clock(&mut self) {
+        self.utc = os::util::now();
+        self.now = os::util::to_local(self.utc);
+    }
+    /// Whose way it is to work out the prayer times.
+    pub fn method(&self) -> Method {
+        let country = self.cfg.weather.town.as_ref().map_or("", |t| t.country.as_str());
+        self.cfg.prayers.method.resolve(country, &os::util::time_zone())
+    }
+    /// Work out the prayer times when another day has begun or the time zone has changed. `anew`: in any case.
+    pub fn reckon_prayers(&mut self, anew: bool) {
+        let is = (self.today(), os::util::time_zone());
+        if !anew && self.prayers_for.as_ref() == Some(&is) {
+            return;
+        }
+        let today = is.0;
+        self.prayers_for = Some(is);
+        let ramadan = |day| os::calendars::day(Calendar::Islamic, day).is_some_and(|d| d.nth == "9");
+        self.prayers = self.cfg.weather.town.as_ref().and_then(|t| prayers::Days::new(today, (t.lat, t.lon), &self.cfg.prayers, self.method(), &ramadan, &os::util::to_local));
+    }
+    /// The next prayer and when it is, by UTC. For five minutes it is the one whose time has come.
+    pub fn next_prayer(&self) -> Option<(Prayer, i64)> {
+        self.prayers.as_ref()?.next(self.utc)
+    }
+    /// Are they on show on any screen? Then the pill tells of them too.
+    fn prays(&self) -> bool {
+        let i = Island::Prayers;
+        self.cfg.pill.at_rest == AtRest::Prayers || self.cfg.bar.zone(i).is_some() && self.bars.iter().any(|m| self.part_on(i, *m))
+    }
+    /// How many seconds before a prayer the pill begins to tell, if it does.
+    fn prayer_notice(&self) -> Option<i64> {
+        Some(self.cfg.prayers.remind_minutes * 60).filter(|s| *s >= 0 && self.prays())
+    }
+    /// The prayers to tell about now, if nothing was told since `last`.
+    pub fn prayers_due(&self, last: i64) -> Vec<(Prayer, i64)> {
+        let (Some(before), Some(days)) = (self.prayer_notice(), &self.prayers) else { return vec![] };
+        days.prayers().filter(|p| [before, 0].iter().any(|b| smooth_core::date::soon(p.1, *b, last, self.utc))).collect()
+    }
+    /// What begins soon and comes first: an event within the hour, or a prayer.
+    fn coming(&self) -> Option<Pill> {
+        let event = self.next_event().map(|(start, title)| (start, Pill::Next(start, title.into())));
+        let prayer = self.next_prayer().filter(|p| self.prayer_notice().is_some_and(|s| self.utc >= p.1 - s)).map(|(p, at)| (os::util::to_local(at), Pill::Prayer(p, at)));
+        event.into_iter().chain(prayer).min_by_key(|x| x.0).map(|x| x.1)
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

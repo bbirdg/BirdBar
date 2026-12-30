@@ -65,6 +65,7 @@ pub fn run(args: &[String]) -> Result<()> {
                     None => eprintln!("no such setting: {change}"),
                 }
             }
+            st.reckon_prayers(true);
         };
         set(&mut st);
         if has("contrast") {
@@ -286,9 +287,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "joined-all" | "joined-all-bar" | "joined-all-settings" => {
             use Island::*;
-            st.cfg.bar.order = vec![Memory, Cpu, Gpu, Disk, Network, Ai, Batteries, ScreenTime, Status, Pill, Apps];
+            st.cfg.bar.order = vec![Memory, Cpu, Gpu, Disk, Network, Ai, Batteries, ScreenTime, Prayers, Status, Pill, Apps];
             limits(st, os::util::now());
-            for i in [Cpu, Gpu, Disk, Network, Ai, Batteries, ScreenTime] {
+            for i in [Cpu, Gpu, Disk, Network, Ai, Batteries, ScreenTime, Prayers] {
                 st.cfg.bar.join(Memory, i);
             }
             if name == "joined-all-settings" {
@@ -888,6 +889,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Menu(Menu::App("Notes".into()))
         }
         "menu-limits" => What::Menu(Menu::Limits),
+        "menu-method" => What::Menu(Menu::Method),
         "menu-engine" => What::Menu(Menu::Engine),
         "search-settings" => {
             (st.cfg.search.engine, st.cfg.search.apps_as) = (Engine::Own, AppsAs::List);
@@ -1010,16 +1012,25 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "caps" => st.hint = Some(Hint { glyph: g::KEYBOARD, what: "Caps Lock".into(), how: tr("On"), until: soon }),
                     "output" => st.hint = Some(Hint { glyph: g::HEADPHONES, what: "Headphones (WH-900)".into(), how: "", until: soon }),
                     "light" => st.light = Some((0.7, soon)),
-                    "greeting" | "date" | "weather" | "words" | "dot" => {
+                    "greeting" | "date" | "weather" | "prayers" | "words" | "dot" => {
                         quiet(st);
                         st.cfg.pill.words = "Back at two".into();
                         st.cfg.pill.at_rest = match mode {
                             "date" => AtRest::Date,
                             "weather" => AtRest::Weather,
+                            "prayers" => AtRest::Prayers,
                             "words" => AtRest::Words,
                             "dot" => AtRest::Dot,
                             _ => AtRest::Greeting,
                         };
+                    }
+                    "prayer" => {
+                        quiet(st);
+                        st.cfg.pill.at_rest = AtRest::Prayers;
+                        st.cfg.prayers.remind_minutes = 10;
+                        if let Some((_, at)) = st.next_prayer() {
+                            (st.utc, st.now) = (at - 600, os::util::to_local(at - 600));
+                        }
                     }
                     "stopwatch" => st.timer = Some(Timer::up(Duration::from_secs(754))),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
@@ -1403,7 +1414,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     cfg.general.name = "Ada".into();
     cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk];
     cfg.bar.right = vec![Island::ShowDesktop];
-    cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
+    cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), country: "PL".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     cfg.bar.always_show = vec!["Notes".into()];
@@ -1411,6 +1422,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.rtl = smooth_core::i18n::rtl();
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
+    st.utc = os::util::to_utc(st.now);
     st.user = "Ada Nowak".into();
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),

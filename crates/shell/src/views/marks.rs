@@ -84,11 +84,14 @@ fn outlines(mark: &str, size: f32) -> Vec<Vec<(f32, f32)>> {
     };
     mark.split(';').map(points).collect()
 }
+pub(super) fn shape(p: &Painter, mark: &str, r: Rect, col: Color) {
+    p.contours(&outlines(mark, r.h), r, col);
+}
 /// The mark of a service, or its first letter.
 pub fn draw(p: &Painter, maker: &str, r: Rect, col: Color) {
     let col = if maker == "Claude" { smooth_core::color::rgb(0xd97757) } else { col };
     match known(maker) {
-        Some(m) => p.contours(&outlines(m, r.h), r, col),
+        Some(m) => shape(p, m, r, col),
         None => p.text(&maker.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), r, Ui::style(r.h, 600, col, smooth_compose::Align::Center)),
     }
 }

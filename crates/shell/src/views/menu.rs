@@ -3,7 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Detail, Engine};
+use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Detail, Engine, Method};
 use smooth_core::i18n::tr;
 use smooth_core::jumps;
 use smooth_core::removal::{self, Remove};
@@ -317,6 +317,14 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let now = st.cfg.pill.at_rest;
             let line = |(which, label): (AtRest, &str)| i(if now == which { g::CHECK } else { g::CLOCK }, label, Act::Set(std::rc::Rc::new(move |c| c.pill.at_rest = which)));
             super::settings::at_rest().map(line).into()
+        }
+        Menu::Method => {
+            let now = st.cfg.prayers.method;
+            let line = |m: Method| i(if now == m { g::CHECK } else { g::GLOBE }, &super::prayers::method_name(m), Act::Set(std::rc::Rc::new(move |c| c.prayers.method = m)));
+            // Countries are easier to find by their names.
+            let mut countries: Vec<_> = Method::ALL.iter().copied().filter(|m| m.country().is_some()).collect();
+            countries.sort_by_cached_key(|m| smooth_core::search::plain(&super::prayers::method_name(*m)));
+            [Method::Auto, Method::League, Method::Jafari].into_iter().map(line).chain([None]).chain(countries.into_iter().map(line)).collect()
         }
         Menu::Desktops => {
             let desks = &st.desks;

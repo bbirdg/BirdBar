@@ -25,6 +25,8 @@ pub struct Day {
     pub full: String,
     /// `24/2/1405`.
     pub digits: String,
+    /// Which month of the year it is, as a number.
+    pub nth: String,
 }
 
 impl Day {
@@ -32,13 +34,13 @@ impl Day {
     pub fn pattern(full: &str, digits: &str) -> String {
         // Which calendar it is needs no words: it was chosen.
         let digits = digits.replace('G', "");
-        format!("d|MMMM|LLLL|y|{full}|{}", digits.trim())
+        format!("d|MMMM|LLLL|y|{full}|{}|M", digits.trim())
     }
     /// And what came of it.
     pub fn read(s: &str) -> Option<Self> {
         let mut parts = s.split('|').map(String::from);
         let mut next = || parts.next();
-        let mut day = Self { number: next()?, month: next()?, title: next()?, year: next()?, full: next()?, digits: next()? };
+        let mut day = Self { number: next()?, month: next()?, title: next()?, year: next()?, full: next()?, digits: next()?, nth: next()? };
         // Windows knows nothing of the `1er` of French.
         if let Some(month) = day.full.strip_prefix("1 ") {
             day.full = format!("{} {month}", crate::i18n::first_day());
@@ -94,7 +96,7 @@ pub fn vietnamese(day: Date) -> Day {
     let m = lunar(day.days(), 7.0);
     let (d, month) = (day.days() - m.first + 1, format!("{}{}", m.number, if m.leap { "N" } else { "" }));
     let full = format!("{d}/{month}");
-    Day { number: d.to_string(), title: format!("1/{month}"), digits: full.clone(), year: String::new(), month, full }
+    Day { number: d.to_string(), title: format!("1/{month}"), digits: full.clone(), year: String::new(), nth: m.number.to_string(), month, full }
 }
 
 /// Days are counted from 1970.
@@ -166,13 +168,32 @@ fn new_moon(k: i64, hours: f64) -> i64 {
 }
 /// In which twelfth of its way, from the spring equinox on, the sun is when a day begins.
 fn sign(day: i64, hours: f64) -> i64 {
-    let t = (day as f64 - hours / 24.0 + EPOCH - 2_451_545.0) / 36_525.0;
+    (longitude(day as f64 - hours / 24.0) / 30.0) as i64
+}
+/// How far that is in degrees. `at`: days since 1970, by the clock of UTC.
+fn longitude(at: f64) -> f64 {
+    let t = centuries(at);
     let anomaly = 357.52911 + 35999.05029 * t - 0.0001537 * t * t;
     let centre = (1.914602 - 0.004817 * t) * sin(anomaly) + (0.019993 - 0.000101 * t) * sin(2.0 * anomaly) + 0.000289 * sin(3.0 * anomaly);
-    let place = 280.46646 + 36000.76983 * t + 0.0003032 * t * t + centre - 0.00569 - 0.00478 * sin(125.04 - 1934.136 * t);
-    (place.rem_euclid(360.0) / 30.0) as i64
+    (mean_longitude(t) + centre - 0.00569 - 0.00478 * sin(125.04 - 1934.136 * t)).rem_euclid(360.0)
 }
-fn sin(degrees: f64) -> f64 {
+fn mean_longitude(t: f64) -> f64 {
+    280.46646 + 36000.76983 * t + 0.0003032 * t * t
+}
+/// Since the start of 2000, the way Meeus counts.
+fn centuries(at: f64) -> f64 {
+    (at + EPOCH - 2_451_545.0) / 36_525.0
+}
+/// How far north of the equator the sun is, in degrees, and by which part of a day a sundial is ahead of the clock.
+pub(crate) fn sun(at: f64) -> (f64, f64) {
+    let t = centuries(at);
+    let place = longitude(at).to_radians();
+    let tilt = (23.43929 - 0.0130042 * t + 0.00256 * sin(215.04 - 1934.136 * t)).to_radians();
+    let ascension = (tilt.cos() * place.sin()).atan2(place.cos()).to_degrees();
+    let ahead = (mean_longitude(t) - 0.0057183 - ascension + 180.0).rem_euclid(360.0) - 180.0;
+    ((tilt.sin() * place.sin()).asin().to_degrees(), ahead / 360.0)
+}
+pub(crate) fn sin(degrees: f64) -> f64 {
     degrees.to_radians().sin()
 }
 
@@ -182,8 +203,8 @@ mod tests {
 
     #[test]
     fn what_windows_writes_is_taken_apart() {
-        assert_eq!(Day::pattern("d MMMM", "G y/M/d"), "d|MMMM|LLLL|y|d MMMM|y/M/d");
-        let day = Day::read("1|Ordibehesht|Ordibehesht|1405|1 Ordibehesht|1/2/1405").unwrap();
+        assert_eq!(Day::pattern("d MMMM", "G y/M/d"), "d|MMMM|LLLL|y|d MMMM|y/M/d|M");
+        let day = Day::read("1|Ordibehesht|Ordibehesht|1405|1 Ordibehesht|1/2/1405|2").unwrap();
         assert_eq!((day.first(), day.year.as_str(), day.digits.as_str()), (true, "1405", "1/2/1405"));
         assert!(Day::read("1|2").is_none());
         let full_moon = Day { number: "十五".into(), ..Default::default() };

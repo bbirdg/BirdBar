@@ -388,6 +388,8 @@ pub struct App {
     visible: bool,
     /// How often the computer was measured since the numbers came into view.
     looks: u32,
+    /// When the minute last changed, by the clock here and by UTC. What was due by then has been told.
+    minute: (i64, i64),
     /// The player whose sound moves the bars.
     listening: Option<String>,
     /// Whether the volume of single programs can be seen.
@@ -595,6 +597,7 @@ impl App {
             rooms: taskbar::Rooms::now(),
             visible: true,
             looks: 0,
+            minute: (util::local_now(), util::now()),
             listening: None,
             mixing: false,
             songs: HashMap::new(),
@@ -1066,8 +1069,11 @@ impl App {
         match t {
             Tick::StartGroup => self.arm_start_group(),
             Tick::Minute => {
-                let was = std::mem::replace(&mut self.st.now, util::local_now());
-                let was_day = was.div_euclid(86_400);
+                self.st.look_at_clock();
+                // The clock may show seconds, so `now` says nothing about the last time we were here.
+                let was = std::mem::replace(&mut self.minute, (self.st.now, self.st.utc));
+                let was_day = was.0.div_euclid(86_400);
+                self.st.reckon_prayers(false);
                 self.remind(was);
                 self.tell_pc_alert();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
@@ -1084,7 +1090,7 @@ impl App {
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Clock => {
-                self.st.now = util::local_now();
+                self.st.look_at_clock();
                 self.dirty |= topic::SECOND;
                 // Right when the second changes, or the clock would now and then skip one.
                 let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis());
@@ -1313,7 +1319,7 @@ impl App {
                 }
             }
             Tick::Weather => {
-                if let Some(t) = &self.st.cfg.weather.town {
+                if let Some(t) = self.st.cfg.weather.at() {
                     jobs::weather(&self.link, t, self.st.cfg.weather.air);
                     self.after(Tick::Weather, 30 * 60_000);
                 }
@@ -2157,8 +2163,8 @@ impl App {
                 }
             },
             Msg::Here(_, Some((lat, lon))) => {
-                let town = smooth_core::feeds::Town { name: tr("Where I am").into(), region: String::new(), lat, lon };
-                self.set(|c| c.weather.town = Some(town));
+                let town = smooth_core::feeds::Town { name: tr("Where I am").into(), region: String::new(), country: String::new(), lat, lon };
+                self.set(|c| c.settle(town));
             }
             Msg::Here(..) => self.say(tr("Windows does not tell where you are"), tr("Allow location access for desktop apps")),
             Msg::Towns(_, v) => {
@@ -2550,7 +2556,7 @@ impl App {
         let f = s.surface(slot).filter(|f| f.what == What::Island(Island::Pill))?;
         let what = self.st.pill(s.m.id);
         if s.edge.upright() {
-            return matches!(what, Pill::Media | Pill::Timer | Pill::Next(..) | Pill::Agents).then(|| (s.m.id, bar::pill_width(&self.st, &self.gfx.shared, s.ctx)));
+            return matches!(what, Pill::Media | Pill::Timer | Pill::Next(..) | Pill::Prayer(..) | Pill::Agents).then(|| (s.m.id, bar::pill_width(&self.st, &self.gfx.shared, s.ctx)));
         }
         (self.st.cfg.pill.keys && what == Pill::Media).then_some((s.m.id, f.rect.w))
     }
@@ -3342,7 +3348,7 @@ impl App {
                 }
                 self.st.day = self.st.today();
                 self.st.unfolded = None;
-                self.st.now = util::local_now();
+                self.st.look_at_clock();
             }
             What::Quick(q) => {
                 let _ = self.to.power.send(power::Pick::Refresh);
@@ -4239,20 +4245,33 @@ impl App {
     }
 
     /// Tell about what will begin, for whoever wants that.
-    fn remind(&mut self, last: i64) {
-        let (st, before) = (&self.st, self.st.cfg.home.remind_minutes * 60);
-        if before == 0 || self.shared() {
+    fn remind(&mut self, (last, utc): (i64, i64)) {
+        if self.shared() {
             return;
         }
+        let (st, before) = (&self.st, self.st.cfg.home.remind_minutes * 60);
         let events = st.events.iter().filter(|e| !e.all_day).map(|e| (e.start, &e.title, e.place.as_str(), &e.link));
         // Without a time they are kept at midnight.
         let own = st.own.iter().filter(|e| !e.all_day()).map(|e| (e.start, &e.title, "", &None));
-        let due = events.chain(own).filter(|e| smooth_core::date::soon(e.0, before, last, st.now)).min_by_key(|e| e.0);
-        let Some((title, link, when)) = due.map(|(start, title, place, link)| (title.clone(), link.clone(), [&st.clock(smooth_core::date::minutes(start)), place].join("  "))) else { return };
+        let due = events.chain(own).filter(|e| before > 0 && smooth_core::date::soon(e.0, before, last, st.now)).min_by_key(|e| e.0);
+        let event = due.map(|(start, title, place, link)| (start, title.clone(), [&st.clock(smooth_core::date::minutes(start)), place].join("  "), To::Event(link.clone())));
+        let prayers =
+            st.prayers_due(utc).into_iter().map(|(p, at)| (util::to_local(at), tr(p.name()).into(), format!("{}  {}", views::prayers::clock(st, at), views::prayers::away(at - st.utc)), To::Prayer));
+        let mut due: Vec<_> = event.into_iter().chain(prayers).collect();
+        due.sort_by_key(|x| x.0);
+        let mut due = due.into_iter();
+        let Some((_, title, mut when, mut to)) = due.next() else { return };
+        // There is only one place to tell all of them. The click goes where something can be joined.
+        for (_, other, then, leads) in due {
+            when = format!("{} · {other} {then}", when.trim_end());
+            if matches!(leads, To::Event(Some(_))) {
+                to = leads;
+            }
+        }
         if !self.quiet() && !self.fullscreen_game {
             let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK) };
         }
-        self.say_long(&title, when.trim_end(), To::Event(link));
+        self.say_long(&title, when.trim_end(), to);
     }
     /// Say something that somebody who has just left the desk should still find.
     fn say_long(&mut self, title: &str, body: &str, to: To) {
@@ -4372,18 +4391,26 @@ impl App {
             self.lyrics();
         }
         self.st.stash.most = Some(now.feeds.remember);
+        if (&was.weather.town, &was.prayers) != (&now.weather.town, &now.prayers) {
+            self.st.reckon_prayers(true);
+        }
         if was.weather.town != now.weather.town {
-            if now.weather.town.is_none() {
+            self.st.towns.clear();
+            // What is still on its way is about the town before.
+            jobs::TOWNS.next();
+        }
+        if was.weather.at() != now.weather.at() {
+            if now.weather.at().is_none() {
                 self.st.pinned.retain(|p| p.what != What::Weather);
+                if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Weather) {
+                    self.close(false);
+                }
                 self.saved_panels.retain(|p| p.kind != store::PanelKind::Weather);
                 self.remember_panels();
             }
             self.st.weather_failed = false;
             self.st.weather = None;
-            self.st.towns.clear();
-            // What is still on its way is about the town before.
             jobs::WEATHER.next();
-            jobs::TOWNS.next();
             self.later(Tick::Weather, 0);
         }
         if was.weather.air != now.weather.air {

@@ -36,6 +36,7 @@ pub mod lyrics;
 pub mod music;
 pub mod night;
 pub mod pc_alerts;
+pub mod prayers;
 pub mod qr;
 pub mod quickadd;
 pub mod release;

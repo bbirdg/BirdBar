@@ -499,9 +499,9 @@ impl App {
                 self.keep_pc_alerts();
             }
             Act::NotesClear if !self.st.cfg.home.notifications => {}
-            Act::BatterySettings => {
+            Act::SettingsOf(i) => {
                 self.open(What::Settings(Page::Islands), Some(at.monitor), None);
-                self.st.drafts.insert(Field::Find, TextBox::new(tr("Batteries")));
+                self.st.drafts.insert(Field::Find, TextBox::new(crate::views::settings::island_name(i)));
                 self.dirty |= topic::VIEW;
             }
             Act::BatteryRefresh => self.refresh_batteries(),
@@ -789,7 +789,7 @@ impl App {
             Act::Town(t) => {
                 self.st.drafts.insert(Field::Town, TextBox::default());
                 self.set_field(None);
-                self.set(|c| c.weather.town = Some(t));
+                self.set(|c| c.settle(t));
             }
             Act::Here => jobs::here(&self.link),
             Act::Set(f) => self.set(|c| f(c)),
@@ -1134,7 +1134,7 @@ impl App {
                 if let Some(t) = self.st.towns.first().cloned() {
                     clear(self);
                     self.set_field(None);
-                    self.set(|c| c.weather.town = Some(t));
+                    self.set(|c| c.settle(t));
                 }
             }
             Field::Calendar => {

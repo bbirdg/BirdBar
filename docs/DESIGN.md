@@ -631,6 +631,21 @@ other languages, as Windows does it on its taskbar. Only the Vietnamese one is n
 
 A week begins with the day the region of Windows says, unless another one is chosen.
 
+## Prayer times
+
+`core/prayers.rs` works them out from the place of the sun (Meeus, the same as for the Vietnamese calendar), so they need no internet and no library.
+Its head says how. The tests compare them with published times, those of the authorities of Turkey, Malaysia, Singapore and Indonesia among them;
+they may be a minute apart. A method is called by the country of its authority, in the words Windows has for it, so its name needs no translation.
+*Automatic* goes by the country of the town. **Where I am** gives none, so there, and for towns from older settings, the time zone of Windows decides.
+
+They are worked out for yesterday, today and tomorrow, when the day, the time zone, the town or the settings change (`State::reckon_prayers`). The
+minute of the clock does the rest. They stay in UTC until they are shown, as the clocks can change between two prayers. Isha comes later in Ramadan
+by the Saudi method; which month it is says the Islamic calendar of Windows.
+
+The island is off at first. The pill tells of prayers only while the island is on some screen or the pill at rest shows them (`State::prays`), under
+the same rules as events. What is due in the same minute is told together. The town is shared with the weather. For somebody who has the prayer times
+and then chooses a first town, the weather stays off (`Config::settle`), and Settings gets a switch for it.
+
 ## Timers and events
 
 A stopwatch is a timer that counts up, and a break after focus is an ordinary timer. So both are in the same place. Each change is written down at once,
@@ -826,7 +841,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - `birdbar --render <view> out.png [light] [en|ar|pl|de|…] [contrast] [mdl2] [scale=1.5] [scroll=300] [set=status.seconds=true] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `bar-first`, `bar-basic`, `meters-basic`, `bare-pins`, `gpu-empty`, `disk-empty`, `settings-empty`, `home-first`, `welcome0`, `welcome1`, `welcome2`, `settings-basic`, `settings-remote`, `settings-power`, `weather-us`,
   `wifi-wait`, `wifi-auto`, `wifi-refreshing`, `vpn-wait`, `disk-wait`, `drives-wait`, `lyrics-wait`, `calendar-wait`, `fonts-wait`, `settings-status`, `settings-pill`,
-  `month`, `calendar`, `notes`, `notes-many`, `note`, `start`, `start-insert`, `start-new-folder`, `start-folders`, `start-folder`, `start-rename`, `search`, `clips`, `clips-pictures`, `clips-large`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `pill-weather`, `pill-music-lyrics`, `lyrics`, `bar-quiet`, `update`, `updating`…
+  `month`, `calendar`, `notes`, `notes-many`, `note`, `start`, `start-insert`, `start-new-folder`, `start-folders`, `start-folder`, `start-rename`, `search`, `clips`, `clips-pictures`, `clips-large`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `pill-weather`, `widget-prayers`, `pill-prayer`, `pill-music-lyrics`, `lyrics`, `bar-quiet`, `update`, `updating`…
 - `birdbar --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `BIRDBAR_HOME` is the data folder. Two copies with different folders can run at once.

@@ -293,6 +293,13 @@ pub fn us_measurements() -> bool {
     region(LOCALE_IMEASURE) == "1" && (240..=600).contains(&zone.Bias)
 }
 
+/// The time zone by the name Windows keeps it under, such as `Jordan Standard Time`. It is the same in every language.
+pub fn time_zone() -> String {
+    let mut zone = DYNAMIC_TIME_ZONE_INFORMATION::default();
+    unsafe { GetDynamicTimeZoneInformation(&mut zone) };
+    text(&zone.TimeZoneKeyName)
+}
+
 /// The day a week begins with where the user is: 0 = Monday … 6 = Sunday.
 pub fn first_day() -> usize {
     region(LOCALE_IFIRSTDAYOFWEEK).parse().unwrap_or(0)

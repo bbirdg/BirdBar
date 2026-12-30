@@ -112,7 +112,7 @@ choice!(
 choice!(
     /// What the pill shows while nothing is going on. `Weather` is the date until there is a forecast. `Nothing`: the pill is not on
     /// the bar until there is something to say.
-    AtRest { Greeting, Date, Weather, Words, Dot, Nothing }
+    AtRest { Greeting, Date, Weather, Prayers, Words, Dot, Nothing }
 );
 choice!(
     /// How the virtual desktops look on their island.
@@ -169,6 +169,17 @@ impl Calendar {
     /// Those whose months can be the ones on show.
     pub const MAIN: [Self; 4] = [Self::Gregorian, Self::Persian, Self::Islamic, Self::Hebrew];
 }
+choice!(
+    /// Whose way it is to work out the prayer times, most of them by the country of the authority. `Auto`: by where the town is.
+    /// `League`: the Muslim World League.
+    Method {
+        Auto, League, SaudiArabia, Egypt, Jordan, Kuwait, Qatar, Emirates, Turkey, Morocco, Algeria, Tunisia, Iran, Jafari, Pakistan, Malaysia, Singapore, Indonesia, France, Russia, UnitedStates
+    }
+);
+choice!(
+    /// Whether to ask for the weather in the town. `Auto`: until a town is chosen for the prayer times, which need no internet.
+    Forecast { Auto, On, Off }
+);
 choice!(Units { Auto, Celsius, Fahrenheit });
 impl Units {
     pub fn fahrenheit(self, us: bool) -> bool {
@@ -237,6 +248,7 @@ pub enum Island {
     Ai,
     Github,
     ScreenTime,
+    Prayers,
     Wallpaper,
     Tray,
     Desktops,
@@ -257,6 +269,7 @@ impl Island {
         Island::Ai,
         Island::Github,
         Island::ScreenTime,
+        Island::Prayers,
         Island::Wallpaper,
         Island::Tray,
         Island::Desktops,
@@ -267,7 +280,7 @@ impl Island {
         matches!(self, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network)
     }
     pub fn joinable(self) -> bool {
-        self.meter() || matches!(self, Island::Ai | Island::ScreenTime | Island::Batteries)
+        self.meter() || matches!(self, Island::Ai | Island::ScreenTime | Island::Batteries | Island::Prayers)
     }
     /// The pill, the apps and the clock are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -345,6 +358,7 @@ pub struct Config {
     pub pill: PillCfg,
     pub home: Home,
     pub weather: WeatherCfg,
+    pub prayers: Prayers,
     pub search: SearchCfg,
     pub alerts: Alerts,
     pub pc_alerts: PcAlerts,
@@ -1074,10 +1088,34 @@ pub struct Home {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WeatherCfg {
+    /// The prayer times are those of this town too.
     pub town: Option<Town>,
+    pub show: Forecast,
     pub units: Units,
     /// How clean the air is, too.
     pub air: bool,
+}
+
+impl WeatherCfg {
+    /// The town whose weather is wanted.
+    pub fn at(&self) -> Option<&Town> {
+        self.town.as_ref().filter(|_| self.show != Forecast::Off)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prayers {
+    pub method: Method,
+    /// Asr by the longer shadow.
+    pub hanafi: bool,
+    /// The pill tells when it is time, and so many minutes before. 0: only then. -1: not at all.
+    pub remind_minutes: i64,
+    /// Minutes to add to each of the five, for a mosque with times of its own.
+    pub adjust: [i8; 5],
+}
+impl Prayers {
+    pub const ADJUST_MAX: i8 = 30;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1396,7 +1434,12 @@ impl Default for Home {
 }
 impl Default for WeatherCfg {
     fn default() -> Self {
-        Self { town: None, units: Units::Auto, air: false }
+        Self { town: None, show: Forecast::Auto, units: Units::Auto, air: false }
+    }
+}
+impl Default for Prayers {
+    fn default() -> Self {
+        Self { method: Method::Auto, hanafi: false, remind_minutes: 0, adjust: [0; 5] }
     }
 }
 impl Default for SearchCfg {
@@ -1623,6 +1666,7 @@ impl Config {
             pill: section(&t, "pill"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
+            prayers: section(&t, "prayers"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
             pc_alerts: section(&t, "pc_alerts"),
@@ -1701,6 +1745,17 @@ impl Config {
     pub fn hides_banners(&self) -> bool {
         self.alerts.in_pill && self.alerts.only_ours
     }
+    /// Are the prayer times on show anywhere? Then the pill tells of them too.
+    pub fn prays(&self) -> bool {
+        self.bar.zone(Island::Prayers).is_some() || self.pill.at_rest == AtRest::Prayers
+    }
+    /// Take a town. The first one of somebody who only shows the prayer times does not bring the weather along.
+    pub fn settle(&mut self, town: Town) {
+        if self.weather.town.is_none() && self.weather.show == Forecast::Auto && self.prays() && self.pill.at_rest != AtRest::Weather {
+            self.weather.show = Forecast::Off;
+        }
+        self.weather.town = Some(town);
+    }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
         self.home.notifications || self.alerts.in_pill || self.alerts.codes
@@ -1744,6 +1799,8 @@ impl Config {
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
         self.home.break_minutes = self.home.break_minutes.clamp(0, 60);
         self.home.remind_minutes = self.home.remind_minutes.clamp(0, 24 * 60);
+        self.prayers.remind_minutes = self.prayers.remind_minutes.clamp(-1, 60);
+        self.prayers.adjust = self.prayers.adjust.map(|m| m.clamp(-Prayers::ADJUST_MAX, Prayers::ADJUST_MAX));
         self.home.timers = self.home.timers.map(|m| m.clamp(1, 180));
         self.feeds.remember = self.feeds.remember.clamp(10, 1000);
     }
@@ -2110,6 +2167,33 @@ work = "by-hand"
         assert_eq!(week("[general]\nweek_starts_monday = true\nweek = \"saturday\""), Week::Saturday, "what was chosen since counts");
     }
     #[test]
+    fn a_town_for_the_prayer_times_does_not_bring_the_weather() {
+        let town = || Town { name: "Amman".into(), region: String::new(), country: "JO".into(), lat: 31.95, lon: 35.93 };
+        let mut c = Config::default();
+        c.settle(town());
+        assert!(c.weather.at().is_some() && !c.prays());
+        let mut c = Config::default();
+        c.bar.put(Island::Prayers, Some(Zone::Middle));
+        c.settle(town());
+        assert!(c.prays() && c.weather.town.is_some() && c.weather.at().is_none());
+        // Whoever has switched it on keeps it with the next town, for which the old one has to go first.
+        c.weather.show = Forecast::On;
+        c.weather.town = None;
+        c.settle(town());
+        assert!(c.weather.at().is_some());
+        let mut c = Config::default();
+        c.bar.put(Island::Prayers, Some(Zone::Middle));
+        c.pill.at_rest = AtRest::Weather;
+        c.settle(town());
+        assert!(c.weather.at().is_some());
+    }
+    #[test]
+    fn towns_of_older_settings_stay_and_wrong_corrections_do_not() {
+        let c = Config::parse("version='1.6.3'\n[weather.town]\nname = 'Rome'\nregion = ''\nlat = 41.9\nlon = 12.5\n[prayers]\nmethod = 'umm'\nremind_minutes = 999\nadjust = [99, 0, 0, 0, -99]");
+        assert_eq!(c.weather.at().map(|t| (t.name.as_str(), t.country.as_str())), Some(("Rome", "")));
+        assert_eq!((c.prayers.method, c.prayers.remind_minutes, c.prayers.adjust), (Method::Auto, 60, [30, 0, 0, 0, -30]));
+    }
+    #[test]
     fn not_every_calendar_can_be_the_main_one() {
         let of = |main: &str| Config::parse(&format!("[general]\ncalendar = \"{main}\"\nsecond_calendar = \"chinese\"")).general;
         let read = ["persian", "chinese", "off", "maya"].map(|c| (of(c).calendar, of(c).second_calendar));
@@ -2127,7 +2211,7 @@ work = "by-hand"
     fn round_trip() {
         let mut c = Config::default();
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
-        c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
+        c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), country: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
         c.bar.always_show.push("chat".into());
         c.bar.profiles.insert("a".into(), Profile { name: "Work".into(), command: "\"C:\\b.exe\" --profile=2".into(), ..Default::default() });
