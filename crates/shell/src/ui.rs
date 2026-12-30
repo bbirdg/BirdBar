@@ -209,15 +209,15 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
-    /// The mark of Start.
-    Mark(Rc<Bitmap>),
+    /// The logo as the sign of Start. Its lower wing is blue while that is open.
+    Mark(Rc<Bitmap>, bool),
     /// The same as four plain squares.
     Squares,
 }
 impl Drawn {
-    /// Whether it is the sign of Start, which turns while that is open.
+    /// Whether it turns while Start is open. A logo stays upright, or the bird would point down.
     pub fn turns(&self) -> bool {
-        matches!(self, Drawn::Mark(_) | Drawn::Squares)
+        matches!(self, Drawn::Squares)
     }
 }
 impl PartialEq for Drawn {
@@ -226,7 +226,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
-            (Drawn::Mark(a), Drawn::Mark(b)) => Rc::ptr_eq(a, b),
+            (Drawn::Mark(a, x), Drawn::Mark(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Squares, Drawn::Squares) => true,
             _ => false,
         }
@@ -688,12 +688,29 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+/// The outline of the lower wing of the bird: x and y in turn, in thousandths of the logo. All six logos have it in the same place.
+const WING: [u16; 64] = [
+    421, 727, 438, 706, 454, 684, 467, 662, 479, 637, 450, 639, 423, 637, 398, 631, 375, 619, 354, 603, 333, 582, 316, 559, 301, 535, 287, 509, 274, 482, 261, 453, 285, 466, 311, 477, 337, 486, 363,
+    494, 420, 509, 450, 519, 478, 534, 498, 548, 512, 565, 521, 585, 525, 615, 514, 647, 501, 667, 488, 683, 469, 699, 446, 713,
+];
+/// Paints that wing over a logo, in the colours it has in `docs/logo/blue.svg`.
+fn wing(p: &Painter, r: Rect) {
+    let on = |[x, y]: [u16; 2]| (x as f32 * r.w / 1000.0, y as f32 * r.h / 1000.0);
+    let stops = [(0.0, 0x2f7bff), (0.5, 0x3ea0ff), (1.0, 0x7cc4ff)].map(|(at, col)| (at, smooth_core::color::rgb(col)));
+    p.contours_gradient(&[WING.as_chunks().0.iter().copied().map(on).collect()], r, &stops, (on([267, 461]), on([525, 706])));
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        Drawn::Mark(b) => p.image_fit(b, r, 1.0),
+        Drawn::Mark(b, lit) => {
+            p.image_fit(b, r, 1.0);
+            if *lit {
+                wing(p, r);
+            }
+        }
         Drawn::Squares => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let s = r.h * 0.285;

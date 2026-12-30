@@ -789,6 +789,10 @@ impl App {
                 false
             });
         }
+        let start_on = self.shown.panel.as_ref().filter(|p| p.what == What::Start).map(|p| p.monitor);
+        if std::mem::replace(&mut self.st.start_on, start_on) != start_on {
+            self.dirty |= topic::APPS;
+        }
         if self.dirty != 0 {
             if self.dirty & topic::TRAY != 0 {
                 self.check_tray();

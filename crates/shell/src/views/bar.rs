@@ -24,6 +24,8 @@ pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps, and the picture for it among the chosen ones.
 pub const START: &str = "start:";
 pub const BIN: &str = "shell:RecycleBinFolder";
+/// The line under what is in use.
+const ON: f32 = 16.0;
 /// The picture of a screenshot in the pill.
 const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
@@ -1144,13 +1146,19 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty() {
         f.add(SLOT, |ui, r| {
             let a = cell(r, edge, 36.0, 32.0);
-            let logo = || st.logo(st.cfg.look.logo).map_or(Drawn::Squares, Drawn::Mark);
+            let open = st.start_on == Some(ctx.monitor);
+            let logo = || st.logo(st.cfg.look.logo).map_or(Drawn::Squares, |b| Drawn::Mark(b, open));
             let draw = match start {
                 StartButton::Squares => Drawn::Squares,
                 StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or_else(logo, |b| Drawn::Icon(b, 1.0)),
                 _ => logo(),
             };
+            let line = open && !draw.turns() && st.cfg.bar.marks != Marks::None;
             ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, badge: None, magnify: true });
+            if line {
+                let w = if st.cfg.bar.marks == Marks::Lines { icon } else { ON };
+                ui.out.sprites.push(Sprite { key: format!("dot:{START}"), r: mark(r, edge, edge.turn(r.center_point()).0 - w / 2.0, w), draw: Drawn::Dot(c.accent), badge: None, magnify: false });
+            }
             let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
             s.alt = Act::Open(What::Menu(Menu::System));
             s.pic = Some(START.into());
@@ -1214,7 +1222,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 let lines = st.cfg.bar.marks == Marks::Lines;
                 let w = match t.windows.len() {
                     _ if lines => icon.w * if on || alert { 1.0 } else { 0.6 },
-                    _ if on || alert => 16.0,
+                    _ if on || alert => ON,
                     1 => 4.0,
                     _ => 9.0,
                 };
@@ -2124,6 +2132,31 @@ mod tests {
         assert_eq!(look(100, false, true, false), (g::CHARGING[10], c.text), "full and plugged in all day is no news");
         assert_eq!(look(18, false, false, true), (g::SAVER[2], c.warn));
         assert_eq!(look(8, false, false, true), (g::SAVER[1], c.bad), "nearly empty counts for more");
+    }
+    #[test]
+    fn a_logo_stays_upright_and_gets_a_line_while_start_is_open() {
+        use super::*;
+        use crate::ui::tests::{state, Easel};
+        let bird = || smooth_compose::Bitmap::new(1, 1, vec![255; 4]);
+        let mark = Drawn::Mark(bird(), true);
+        assert!(!mark.turns(), "a bird on its side points down");
+        let Drawn::Mark(b, _) = &mark else { unreachable!() };
+        assert!(mark != Drawn::Mark(b.clone(), false), "the wing changes its colour");
+        assert!(Drawn::Squares.turns());
+        let (easel, ctx) = (Easel::new(), Ctx { monitor: 1, w: 1920.0, h: 1080.0, apps: 0 });
+        let mut st = state();
+        st.cfg.bar.icons.insert(START.into(), "bird.png".into());
+        st.icons.borrow_mut().insert("bird.png".into(), Some(bird()));
+        let mut line = |button, open, marks| {
+            (st.cfg.bar.start_button, st.start_on, st.cfg.bar.marks) = (button, open, marks);
+            let out = easel.draw(&st, ctx, (200.0, H), |ui| draw(ui, Island::Apps));
+            out.sprites.iter().any(|s| s.key == format!("dot:{START}"))
+        };
+        assert!(line(StartButton::Picture, Some(1), Marks::Dots));
+        assert!(!line(StartButton::Picture, None, Marks::Dots));
+        assert!(!line(StartButton::Picture, Some(2), Marks::Dots), "Start is open on another screen");
+        assert!(!line(StartButton::Picture, Some(1), Marks::None));
+        assert!(!line(StartButton::Squares, Some(1), Marks::Dots), "the squares turn instead");
     }
     #[test]
     fn codes_are_split_in_half() {

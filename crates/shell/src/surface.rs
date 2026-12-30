@@ -822,9 +822,9 @@ impl Page {
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
-                    if fresh {
-                        // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if s.draw.turns() { (0.5, 0.5) } else { edge.anchor() };
+                    if fresh || changed {
+                        // It stands on the edge of the screen; the sign of Start gives way around its middle.
+                        let ground = if matches!(s.draw, Drawn::Mark(..) | Drawn::Squares) { (0.5, 0.5) } else { edge.anchor() };
                         l.visual.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
@@ -915,7 +915,7 @@ impl Page {
         }
         Ok(())
     }
-    /// The mark lies on its side while Start is open.
+    /// The squares lie on their side while Start is open.
     pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
         if std::mem::replace(&mut self.turned, on) == on {
             return Ok(());

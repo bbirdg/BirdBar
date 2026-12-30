@@ -906,6 +906,8 @@ pub struct State {
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
+    /// The screen on which Start is open.
+    pub start_on: Option<isize>,
     pub pinned: Vec<crate::overlay::Panel>,
     /// All screens with a bar.
     pub bars: Vec<isize>,
@@ -1113,6 +1115,7 @@ impl State {
             pointed: None,
             monitor: 0,
             main: 0,
+            start_on: None,
             pinned: vec![],
             bars: vec![],
             work: HashMap::new(),

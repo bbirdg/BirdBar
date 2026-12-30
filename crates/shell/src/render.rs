@@ -109,6 +109,7 @@ pub fn run(args: &[String]) -> Result<()> {
             std::process::exit(2);
         };
         let open = val("open").and_then(|name| pick(&mut st, name)).and_then(|v| v.into_iter().next()).filter(|w| !matches!(w, What::Island(_)));
+        st.start_on = open.as_ref().filter(|w| **w == What::Start).map(|_| 1);
         // The pill is as wide as before somebody pointed at it.
         if let Some(k) = st.keys.take() {
             let ctx = Ctx { apps: 0, monitor: k.monitor, w: 1920.0, h: 1080.0 };

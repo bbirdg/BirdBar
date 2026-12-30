@@ -616,18 +616,27 @@ impl<'a> Painter<'a> {
     }
     /// Closed outlines filled with a colour, counted from the corner of `a`. One inside of another is a hole.
     pub fn contours(&self, all: &[Vec<(f32, f32)>], a: Rect, col: Color) {
+        if let (Some(g), Some(b)) = (self.closed(all, self.at(a)), self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    /// The same with a gradient between two points, which count from that corner as well.
+    pub fn contours_gradient(&self, all: &[Vec<(f32, f32)>], a: Rect, stops: &[(f32, Color)], (from, to): ((f32, f32), (f32, f32))) {
         let a = self.at(a);
-        let g = self.path(|s| unsafe {
+        let on = |p: (f32, f32)| (a.x + p.0, a.y + p.1);
+        if let (Some(g), Some(b)) = (self.closed(all, a), self.gradient(stops, on(from), on(to))) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    fn closed(&self, all: &[Vec<(f32, f32)>], a: Rect) -> Option<ID2D1PathGeometry1> {
+        self.path(|s| unsafe {
             for o in all {
                 let Some((first, rest)) = o.split_first() else { continue };
                 s.BeginFigure(v2(a.x + first.0, a.y + first.1), D2D1_FIGURE_BEGIN_FILLED);
                 rest.iter().for_each(|p| s.AddLine(v2(a.x + p.0, a.y + p.1)));
                 s.EndFigure(D2D1_FIGURE_END_CLOSED);
             }
-        });
-        if let (Some(g), Some(b)) = (g, self.brush(col)) {
-            unsafe { self.dc.FillGeometry(&g, &b, None) }
-        }
+        })
     }
     #[allow(clippy::too_many_arguments)]
     pub fn ring(&self, x: f32, y: f32, radius: f32, width: f32, value: f32, col: Color, track: Color) {
