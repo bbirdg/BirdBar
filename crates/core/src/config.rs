@@ -173,7 +173,27 @@ choice!(
     /// Whose way it is to work out the prayer times, most of them by the country of the authority. `Auto`: by where the town is.
     /// `League`: the Muslim World League.
     Method {
-        Auto, League, SaudiArabia, Egypt, Jordan, Kuwait, Qatar, Emirates, Turkey, Morocco, Algeria, Tunisia, Iran, Jafari, Pakistan, Malaysia, Singapore, Indonesia, France, Russia, UnitedStates
+        Auto,
+        League,
+        SaudiArabia,
+        Egypt,
+        Jordan,
+        Kuwait,
+        Qatar,
+        Emirates,
+        Turkey,
+        Morocco,
+        Algeria,
+        Tunisia,
+        Iran,
+        Jafari,
+        Pakistan,
+        Malaysia,
+        Singapore,
+        Indonesia,
+        France,
+        Russia,
+        UnitedStates
     }
 );
 choice!(
