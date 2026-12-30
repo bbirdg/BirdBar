@@ -2,6 +2,21 @@
 
 What is under a version here becomes the text of its release.
 
+## BirdBar 1.6.3
+
+### New
+
+- The island of a pinned panel hides when you drag the panel away. To keep it, turn off **Hide the island of a pinned panel** under Bar
+
+### Better
+
+- Pinned panels lift off the bar and return to their island smoothly
+
+### العربية
+
+- تختفي جزيرة اللوحة المثبتة عند سحب اللوحة بعيدًا. لإبقائها، أوقف **إخفاء جزيرة اللوحة المثبتة** في إعدادات الشريط
+- اللوحات المثبتة تنفصل عن الشريط وتعود إلى جزيرتها بسلاسة
+
 ## BirdBar 1.6.2
 
 ### Better
