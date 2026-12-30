@@ -768,17 +768,6 @@ fn link_target(lnk: &str) -> Option<String> {
     }
 }
 
-/// Put a shortcut to a program in a folder.
-pub fn write_link(at: &Path, exe: &str, args: &str, about: &str) -> Result<()> {
-    unsafe {
-        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        l.SetPath(&HSTRING::from(exe))?;
-        l.SetArguments(&HSTRING::from(args))?;
-        l.SetDescription(&HSTRING::from(about))?;
-        l.cast::<IPersistFile>()?.Save(&HSTRING::from(at.as_os_str()), true)
-    }
-}
-
 enum Source {
     Dir(HANDLE),
     /// Files come and go there all day, so only the shortcuts among them are news.
@@ -935,6 +924,17 @@ pub fn watch(post: Post<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Put a shortcut to a program in a folder.
+    fn write_link(at: &Path, exe: &str, args: &str) -> Result<()> {
+        unsafe {
+            let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            l.SetPath(&HSTRING::from(exe))?;
+            l.SetArguments(&HSTRING::from(args))?;
+            l.cast::<IPersistFile>()?.Save(&HSTRING::from(at.as_os_str()), true)
+        }
+    }
+
     #[test]
     fn reads_the_number_of_a_class() {
         let g = GUID::from_u128(0x849d5497_0c74_4be8_a4e0_6f1b2a4f2c11);
@@ -1049,9 +1049,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = std::env::current_exe().unwrap();
         let bare = dir.join("bare.lnk");
-        write_link(&bare, &exe.to_string_lossy(), "", "").unwrap();
+        write_link(&bare, &exe.to_string_lossy(), "").unwrap();
         let custom = dir.join("custom.lnk");
-        write_link(&custom, &exe.to_string_lossy(), "", "").unwrap();
+        write_link(&custom, &exe.to_string_lossy(), "").unwrap();
         unsafe {
             let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
             l.SetPath(&HSTRING::from(exe.as_os_str())).unwrap();
@@ -1076,7 +1076,7 @@ mod tests {
         let (done, wait) = std::sync::mpsc::channel();
         crate::util::thread("forget", move || {
             for (link, to) in [("Plan.lnk", &plan), ("Plan (2).lnk", &plan), ("Other.lnk", &other)] {
-                write_link(&d.join(link), to, "", "").unwrap();
+                write_link(&d.join(link), to, "").unwrap();
             }
             // As Windows writes it down: the temporary folder may have a short name here.
             let t = link_target(&d.join("Plan.lnk").to_string_lossy()).unwrap();
@@ -1161,7 +1161,7 @@ mod tests {
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let windows = std::env::var("SystemRoot").unwrap();
         let at = std::env::temp_dir().join(format!("smooth-arguments-{}.lnk", std::process::id()));
-        write_link(&at, &format!(r"{windows}\System32\cmd.exe"), r#"/k dir "%SystemRoot%\Fonts""#, "").unwrap();
+        write_link(&at, &format!(r"{windows}\System32\cmd.exe"), r#"/k dir "%SystemRoot%\Fonts""#).unwrap();
         let (target, args) = behind(&at.to_string_lossy());
         let _ = std::fs::remove_file(&at);
         assert_eq!(target.to_lowercase(), format!(r"{windows}\System32\cmd.exe").to_lowercase());

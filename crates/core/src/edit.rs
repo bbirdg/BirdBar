@@ -122,9 +122,6 @@ impl TextBox {
             self.insert(s);
         }
     }
-    pub fn end_preedit(&mut self) {
-        self.preedit = None;
-    }
     fn replace(&mut self, a: usize, b: usize, with: &str) {
         let tail: String = self.text.chars().skip(b).collect();
         self.text = self.before(a) + with + &tail;
@@ -321,11 +318,9 @@ mod tests {
         assert_eq!(t.display_caret(), 9);
         assert_eq!(t.preedit_range(), Some((6, 13)));
         // Nothing is lost until something is there to replace it.
-        t.end_preedit();
-        assert!(!t.composing());
-        assert_eq!((t.display_text().as_str(), t.selected().as_str()), ("hello world", "world"));
         t.set_preedit("", 0);
         assert!(!t.composing());
+        assert_eq!((t.display_text().as_str(), t.selected().as_str()), ("hello world", "world"));
         t.set_preedit("shi'jie", 7);
         t.commit_preedit("世界");
         assert_eq!((t.text.as_str(), t.caret, t.selected().as_str()), ("hello 世界", 8, ""));

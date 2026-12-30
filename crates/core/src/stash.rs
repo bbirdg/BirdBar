@@ -248,8 +248,7 @@ fn lasting<S: Serializer>(items: &[StashItem], s: S) -> Result<S::Ok, S::Error> 
 }
 
 impl Stash {
-    /// How many are kept unless something else is wanted, not counting pinned ones: pictures, and everything else.
-    pub const PICTURES: usize = Self::pictures(Self::OTHERS);
+    /// How many are kept unless something else is wanted, not counting pinned ones and pictures.
     pub const OTHERS: usize = 150;
     /// How much all of them may take.
     const PICTURE_BYTES: u64 = 400_000_000;
@@ -470,7 +469,7 @@ mod tests {
         for i in 0..Stash::OTHERS + 5 {
             assert!(s.push(text(&format!("{i}")), 2, None).is_empty());
         }
-        let gone: Vec<_> = (0..Stash::PICTURES).flat_map(|i| s.push(image(i), 3, Some(SHOT))).collect();
+        let gone: Vec<_> = (0..Stash::pictures(Stash::OTHERS)).flat_map(|i| s.push(image(i), 3, Some(SHOT))).collect();
         assert_eq!(gone, ["a.png"]);
     }
     #[test]
